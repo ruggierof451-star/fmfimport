@@ -6,6 +6,7 @@ import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useEffect, useRef, useState } from "react";
 import { useCart } from "@/components/cart-context";
+import { useWishlist } from "@/components/wishlist-context";
 import { searchSuggestions, type SearchSuggestion } from "@/lib/search-actions";
 import { NAV } from "@/lib/catalog";
 
@@ -50,6 +51,7 @@ export function HeaderClient({
   transparent?: boolean;
 }) {
   const { count, openDrawer, menuOpen, setMenuOpen } = useCart();
+  const { count: wishCount } = useWishlist();
   // Rimbalzo del numero carrello quando aumenta (feedback "aggiunto al carrello").
   const prevCount = useRef(count);
   const [cartBump, setCartBump] = useState(false);
@@ -115,6 +117,11 @@ export function HeaderClient({
             <Logo priority />
           </Link>
           <div className="hicons">
+            <Link className="hicon" href="/lista-desideri" aria-label={`Lista desideri, ${wishCount} prodotti`}>
+              <svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" strokeWidth="1.8" aria-hidden="true"><path d="M12 21s-7.5-4.8-10-9.3C.3 8.4 1.7 5 5 5c2 0 3.2 1.1 4 2.3C9.8 6.1 11 5 13 5c3.3 0 4.7 3.4 3 6.7C19.5 16.2 12 21 12 21z" strokeLinejoin="round"/></svg>
+              <span className="lbl">Preferiti</span>
+              {wishCount > 0 ? <span className="wishbadge">{wishCount}</span> : null}
+            </Link>
             <Link className="hicon" href={isLoggedIn ? "/account" : "/account"}>
               <UserIcon />
               <span className="lbl">{isLoggedIn ? "Account" : "Accedi"}</span>

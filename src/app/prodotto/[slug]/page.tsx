@@ -19,6 +19,7 @@ import { getPricingSettings } from "@/lib/settings";
 import { isOutOfStock, maxOrderableQty } from "@/lib/stock";
 import { getSession } from "@/lib/auth";
 import { StockAlertForm } from "@/components/stock-alert-form";
+import { WishlistButton } from "@/components/wishlist-button";
 import { JsonLd } from "@/components/json-ld";
 import { absoluteUrl, breadcrumbJsonLd, DEFAULT_OG_IMAGE, NOINDEX, SITE_NAME } from "@/lib/site";
 import { displayImageUrl } from "@/lib/blob-image";
@@ -203,7 +204,10 @@ export default async function ProductPage({ params }: { params: Promise<{ slug: 
               {product.isPreorder ? <span className="pill">Preordine</span> : null}
               {soldOut ? <span className="pill">{product.variants.length ? `${product.type} esaurito` : "Esaurito"}</span> : null}
             </div>
-            <h1>{cleanName}</h1>
+            <div style={{ display: "flex", alignItems: "flex-start", gap: 12 }}>
+              <h1 style={{ flex: 1 }}>{cleanName}</h1>
+              <WishlistButton productId={product.id} />
+            </div>
             {product.isPreorder ? (
               <div style={{ background: "#FBF7ED", border: "1px solid #EEE1BC", borderRadius: 10, padding: "10px 14px", fontSize: 14 }}>
                 <b>Preordine</b>

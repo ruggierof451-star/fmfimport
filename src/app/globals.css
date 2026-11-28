@@ -562,3 +562,14 @@ table.admin th{font-size:12px;color:var(--muted);font-weight:600;text-transform:
 .cart-bump svg{animation:cart-bump .45s ease}
 .cart-bump .badge{animation:cart-bump .45s ease}
 @media (prefers-reduced-motion:reduce){.cart-bump svg,.cart-bump .badge{animation:none}}
+
+/* === Lista desideri (cuore) === */
+.card{position:relative}
+.wish-btn{display:inline-flex;align-items:center;justify-content:center;width:36px;height:36px;border-radius:50%;background:rgba(255,255,255,.9);border:1px solid var(--line);color:#555;cursor:pointer;transition:transform .15s ease,color .15s ease,background .15s ease;backdrop-filter:blur(2px)}
+.wish-btn:hover{color:#E3262E;transform:scale(1.08)}
+.wish-btn.on{color:#E3262E;border-color:#F3C2C4}
+.wish-btn:active{transform:scale(.92)}
+.card-wish{position:absolute;top:10px;right:10px;z-index:2}
+/* icona cuore nell'header con contatore */
+.hicon .wishbadge{position:absolute;top:0;right:4px;min-width:18px;height:18px;border-radius:9px;background:#E3262E;color:#fff;font-size:11px;font-weight:600;display:flex;align-items:center;justify-content:center;padding:0 4px}
+.wishlist-grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(215px,1fr));gap:30px 18px}

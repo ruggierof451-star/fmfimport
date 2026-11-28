@@ -2,6 +2,7 @@ import Link from "next/link";
 import type { Product } from "@/generated/prisma";
 import { ProductImage } from "@/components/product-image";
 import { AddToCartButton } from "@/components/add-to-cart-button";
+import { WishlistButton } from "@/components/wishlist-button";
 import { cleanProductName } from "@/lib/product-art";
 import { productImageAlt } from "@/lib/seo";
 import { unitPriceCentsFor, formatEuro } from "@/lib/pricing";
@@ -24,6 +25,7 @@ export function ProductCard({ product, isReseller = false }: { product: Product;
         </span>
         <span className="lang">{product.language}</span>
       </Link>
+      <WishlistButton productId={product.id} className="wish-btn card-wish" />
       <div className="body">
         <div className="meta">
           {GAME_LABEL[product.game]} · {product.type}

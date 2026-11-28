@@ -1,6 +1,7 @@
 import type { Metadata } from "next";
 import { Poppins } from "next/font/google";
 import { CartProvider } from "@/components/cart-context";
+import { WishlistProvider } from "@/components/wishlist-context";
 import { CartDrawer } from "@/components/cart-drawer";
 import { Toast } from "@/components/toast";
 import { CookieConsent } from "@/components/cookie-consent";
@@ -51,10 +52,12 @@ export default function RootLayout({ children }: { children: React.ReactNode }) 
     <html lang="it" className={poppins.variable}>
       <body>
         <CartProvider>
+          <WishlistProvider>
           <div id="app">{children}</div>
           <CartDrawer />
           <Toast />
           <CookieConsent />
+          </WishlistProvider>
         </CartProvider>
         {/* Vercel Web Analytics: visite e pagine viste, senza cookie (non serve consenso). */}
         <Analytics />

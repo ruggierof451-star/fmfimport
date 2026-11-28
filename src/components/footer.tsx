@@ -28,6 +28,7 @@ export function Footer({ transparent }: { transparent?: boolean } = {}) {
             <Link href="/altri-tcg">Altri TCG</Link>
             <Link href="/carte-singole">Carte singole</Link>
             <Link href="/preordini">Preordini</Link>
+            <Link href="/lista-desideri">Lista desideri</Link>
           </nav>
         </div>
         <div>
