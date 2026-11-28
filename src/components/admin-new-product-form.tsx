@@ -4,6 +4,7 @@ import { useState } from "react";
 import { useRouter } from "next/navigation";
 import { createProductAction } from "@/lib/admin-actions";
 import { ImageUploadField } from "@/components/image-upload-field";
+import { AdminGalleryField } from "@/components/admin-gallery-field";
 import { AdminVariantsEditor, variantsPayload, type VariantDraft } from "@/components/admin-variants-editor";
 import { AdminResellerTiersEditor, tiersPayload, type TierDraft } from "@/components/admin-reseller-tiers-editor";
 
@@ -52,6 +53,7 @@ export function AdminNewProductForm({ existingTypes = [] }: { existingTypes?: st
   const [type, setType] = useState("Booster box");
   const [customType, setCustomType] = useState("");
   const [imageUrl, setImageUrl] = useState("");
+  const [extraImages, setExtraImages] = useState<string[]>([]);
   const [description, setDescription] = useState("");
   const [priceEuro, setPriceEuro] = useState("");
   const [resellerPriceEuro, setResellerPriceEuro] = useState("");
@@ -109,6 +111,7 @@ export function AdminNewProductForm({ existingTypes = [] }: { existingTypes?: st
       setName: productSetName.trim(),
       type: finalType,
       imageUrl: imageUrl.trim() === "" ? null : imageUrl.trim(),
+      extraImages,
       description: description.trim() === "" ? null : description,
       priceCents: toCents(priceEuro),
       resellerPriceCents: toCents(resellerPriceEuro),
@@ -202,6 +205,7 @@ export function AdminNewProductForm({ existingTypes = [] }: { existingTypes?: st
       ) : null}
 
       <ImageUploadField value={imageUrl} onChange={setImageUrl} />
+      <AdminGalleryField value={extraImages} onChange={setExtraImages} />
 
       <label className="fl">
         Descrizione (HTML consentito)
