@@ -202,15 +202,20 @@ main.page{padding-block:36px 72px;display:flex;flex-direction:column;gap:60px}
 /* Product grid + card — niente bordi */
 .grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(215px,1fr));gap:30px 18px}
 @media (min-width:1100px){.grid.row5{grid-template-columns:repeat(5,minmax(0,1fr))}}
-.card{display:flex;flex-direction:column;gap:2px;transition:transform .22s ease}
+/* content-visibility: le schede fuori dallo schermo non vengono disegnate finché non ci
+   si avvicina scorrendo → prima apertura più rapida e scroll più fluido sulle liste lunghe.
+   contain-intrinsic-size riserva lo spazio così la barra di scorrimento non "salta". */
+.card{display:flex;flex-direction:column;gap:2px;transition:transform .22s ease;content-visibility:auto;contain-intrinsic-size:215px 360px}
 .card .img{display:block;position:relative;aspect-ratio:1/1;background:transparent;border-radius:10px;overflow:hidden}
 .card .img svg{width:100%;height:100%;display:block}
 .card .img img{transition:transform .35s cubic-bezier(.2,.8,.2,1),filter .35s ease}
-.card:hover{transform:translateY(-4px)}
-.card:hover .img{background:transparent}
-.card:hover .img img{transform:scale(1.07)}
 .card .img img{filter:drop-shadow(0 6px 10px rgba(0,0,0,.1))}
-.card:hover .img img{filter:drop-shadow(0 14px 18px rgba(0,0,0,.16))}
+.card:active{transform:scale(.99)}
+/* L'effetto "si alza" solo sui dispositivi con mouse: su telefono niente stato incollato dopo il tocco. */
+@media (hover:hover){
+  .card:hover{transform:translateY(-4px)}
+  .card:hover .img img{transform:scale(1.07);filter:drop-shadow(0 14px 18px rgba(0,0,0,.16))}
+}
 .tags{position:absolute;top:10px;left:10px;display:flex;gap:6px;flex-wrap:wrap}
 .tag{font-size:11px;font-weight:500;padding:3px 8px;border-radius:5px;background:#000;color:#fff}
 .tag.gold{background:#000;color:#fff}
@@ -540,3 +545,14 @@ table.admin th{font-size:12px;color:var(--muted);font-weight:600;text-transform:
 .avail-order span{color:#8F1D22}
 .avail-stock{background:#EAF7EE;border-color:#3FA45B;color:#1F7A3A}
 .avail-stock span{color:#25603A}
+
+/* === Fluidità generale === */
+/* Niente "lampo" grigio al tocco su mobile */
+*{-webkit-tap-highlight-color:transparent}
+/* Feedback immediato al tocco sui pulsanti */
+.btn{transition:transform .12s ease,filter .15s ease,background .2s ease,opacity .15s ease}
+.btn:active{transform:translateY(1px) scale(.985)}
+/* Chi preferisce meno animazioni (impostazione del sistema) le vede ridotte al minimo */
+@media (prefers-reduced-motion:reduce){
+  *,*::before,*::after{animation-duration:.001ms !important;animation-iteration-count:1 !important;transition-duration:.001ms !important;scroll-behavior:auto !important}
+}
