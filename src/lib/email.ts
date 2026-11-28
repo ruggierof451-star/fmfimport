@@ -107,6 +107,14 @@ export async function sendWelcomeEmail(to: string, name: string) {
   return send(to, subject, layout("Il tuo account FMF Cards è pronto.", bodyHtml));
 }
 
+export async function sendStockBackEmail(params: { to: string; productName: string; productUrl: string }) {
+  const { subject, bodyHtml } = await renderEmailTemplate("stock_back", {
+    text: { prodotto: params.productName },
+    blocks: { pulsante_prodotto: button(params.productUrl, "Vai al prodotto", { gold: true }) },
+  });
+  return send(params.to, subject, layout(`${params.productName} è di nuovo disponibile su FMF Cards.`, bodyHtml));
+}
+
 export async function sendPaymentFailedEmail(params: { to: string; orderNumber: string; totalFormatted: string }) {
   const url = `${SITE_URL}/carrello`;
   const { subject, bodyHtml } = await renderEmailTemplate("payment_failed", {

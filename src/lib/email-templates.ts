@@ -77,6 +77,23 @@ export const EMAIL_TEMPLATES: EmailTemplateDef[] = [
 <div style="margin-top:20px;">{{pulsante_ordine}}</div>`,
   },
   {
+    key: "stock_back",
+    label: "Tornato disponibile",
+    trigger: "Al cliente che aveva chiesto l'avviso su un prodotto esaurito, quando il prodotto torna disponibile.",
+    recipient: "Cliente",
+    placeholders: [
+      { name: "prodotto", description: "Nome del prodotto", kind: "text", sample: "Mega Brave Booster Box JP" },
+      { name: "pulsante_prodotto", description: "Pulsante che apre la scheda del prodotto", kind: "block", sample: SAMPLE_BUTTON },
+    ],
+    defaultSubject: "Di nuovo disponibile: {{prodotto}}",
+    defaultBody: `<h1 ${H1}>È tornato disponibile!</h1>
+<p ${P}>
+  Buone notizie: <b>{{prodotto}}</b> è di nuovo disponibile su FMF Cards. I pezzi vanno in fretta,
+  quindi se lo vuoi conviene non aspettare.
+</p>
+{{pulsante_prodotto}}`,
+  },
+  {
     key: "payment_failed",
     label: "Pagamento non riuscito",
     trigger:

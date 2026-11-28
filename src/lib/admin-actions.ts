@@ -5,6 +5,7 @@ import { z } from "zod";
 import { prisma } from "@/lib/prisma";
 import { requireAdmin, hashPassword } from "@/lib/auth";
 import { releaseOrderStock, reserveOrderStock, isStockReleasingStatus } from "@/lib/order-stock";
+import { notifyStockBack } from "@/lib/stock-alert-actions";
 import { sendOrderStatusEmail } from "@/lib/email";
 import { recordDiscountCodeUsage } from "@/lib/discounts";
 
@@ -443,6 +444,11 @@ export async function updateProductAction(input: ProductUpdateInput): Promise<{ 
       })
     ),
   ]);
+
+  // Tornato disponibile: se era esaurito (0) e ora ha scorte, avvisa chi aspettava.
+  if (existing.stockQty === 0 && data.stockQty != null && data.stockQty > 0) {
+    await notifyStockBack(data.id).catch((err) => console.error("[prodotti] avvisi disponibilità falliti:", err));
+  }
 
   revalidatePath("/admin/prodotti");
   revalidatePath(`/admin/prodotti/${data.id}`);

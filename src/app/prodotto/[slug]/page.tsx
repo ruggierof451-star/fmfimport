@@ -18,6 +18,7 @@ import { unitPriceCentsFor, formatEuro } from "@/lib/pricing";
 import { getPricingSettings } from "@/lib/settings";
 import { isOutOfStock, maxOrderableQty } from "@/lib/stock";
 import { getSession } from "@/lib/auth";
+import { StockAlertForm } from "@/components/stock-alert-form";
 import { JsonLd } from "@/components/json-ld";
 import { absoluteUrl, breadcrumbJsonLd, DEFAULT_OG_IMAGE, NOINDEX, SITE_NAME } from "@/lib/site";
 import { displayImageUrl } from "@/lib/blob-image";
@@ -234,6 +235,11 @@ export default async function ProductPage({ params }: { params: Promise<{ slug: 
                 resellerTiers={resellerTiers}
               />
             </div>
+            {soldOut && !product.variants.length && !product.isPreorder ? (
+              <div style={{ marginTop: 4 }}>
+                <StockAlertForm productId={product.id} defaultEmail={session?.email ?? ""} />
+              </div>
+            ) : null}
             <div className="assure">
               <div>
                 <b>Spedizione</b>

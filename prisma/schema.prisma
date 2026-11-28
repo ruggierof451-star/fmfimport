@@ -146,6 +146,7 @@ model Product {
   published  Boolean @default(true)
   isNew      Boolean @default(false)
   isPreorder Boolean @default(false)
+  stockAlerts StockAlert[]
   /// Data/periodo di uscita mostrato per i preordini (testo libero, es. "Marzo 2026" o "15/03/2026").
   preorderReleaseInfo String?
   // Scelto a mano dall'admin per la vetrina a ruota in cima alla home (massimo 3 prodotti).
@@ -661,4 +662,19 @@ model RateLimit {
   count     Int      @default(0)
   resetAt   DateTime
   updatedAt DateTime @updatedAt
+}
+
+/// Richiesta "avvisami quando torna disponibile": il cliente lascia l'email su un prodotto
+/// esaurito e riceve un avviso quando le scorte tornano sopra zero. notifiedAt segna
+/// l'avviso già inviato (riga mantenuta per non riavvisare).
+model StockAlert {
+  id         String   @id @default(cuid())
+  product    Product  @relation(fields: [productId], references: [id], onDelete: Cascade)
+  productId  String
+  email      String
+  createdAt  DateTime @default(now())
+  notifiedAt DateTime?
+
+  @@unique([productId, email])
+  @@index([productId])
 }
