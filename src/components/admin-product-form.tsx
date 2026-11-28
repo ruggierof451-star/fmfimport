@@ -4,6 +4,7 @@ import { useState } from "react";
 import { useRouter } from "next/navigation";
 import { updateProductAction, deleteProductAction, archiveProductAction, unarchiveProductAction } from "@/lib/admin-actions";
 import { ImageUploadField } from "@/components/image-upload-field";
+import { AdminGalleryField } from "@/components/admin-gallery-field";
 import { AdminVariantsEditor, variantDraftsFrom, variantsPayload } from "@/components/admin-variants-editor";
 import { AdminResellerTiersEditor, tierDraftsFrom, tiersPayload } from "@/components/admin-reseller-tiers-editor";
 import type { Product, ProductVariant, ResellerPriceTier } from "@/generated/prisma";
@@ -61,6 +62,7 @@ export function AdminProductForm({
   const [type, setType] = useState(product.type);
   const [customType, setCustomType] = useState("");
   const [imageUrl, setImageUrl] = useState(product.imageUrl ?? "");
+  const [extraImages, setExtraImages] = useState<string[]>(product.extraImages ?? []);
   const [description, setDescription] = useState(product.description ?? "");
   const [isNew, setIsNew] = useState(product.isNew);
   const [isPreorder, setIsPreorder] = useState(product.isPreorder);
@@ -144,6 +146,7 @@ export function AdminProductForm({
       setName: productSetName,
       type: finalType,
       imageUrl: imageUrl.trim() === "" ? null : imageUrl.trim(),
+      extraImages,
       description: description.trim() === "" ? null : description,
       isNew,
       isPreorder,
@@ -263,6 +266,7 @@ export function AdminProductForm({
       ) : null}
 
       <ImageUploadField value={imageUrl} onChange={setImageUrl} />
+      <AdminGalleryField value={extraImages} onChange={setExtraImages} />
 
       <label className="fl">
         Descrizione (HTML consentito)

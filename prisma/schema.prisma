@@ -116,6 +116,8 @@ model Product {
   condition Condition @default(NEW)
 
   imageUrl    String?
+  // Foto aggiuntive (dopo quella principale), nell'ordine di visualizzazione della galleria.
+  extraImages String[] @default([])
   description String? // descrizione HTML dal fornitore, quando disponibile
 
   // Prezzo pubblico: unico, impostato a mano dall'admin, SEMPRE IVA inclusa. Nessun calcolo

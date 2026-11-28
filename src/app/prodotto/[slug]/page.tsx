@@ -3,6 +3,9 @@ import { notFound } from "next/navigation";
 import { Header } from "@/components/header";
 import { Footer } from "@/components/footer";
 import { ProductImage } from "@/components/product-image";
+import { ProductGallery, type GalleryImage } from "@/components/product-gallery";
+import { cutoutUrlIfReady } from "@/lib/image-cutout";
+import { isOptimizableImage } from "@/lib/image-host";
 import { ProductCard } from "@/components/product-card";
 import { ProductBuyBox, type PackagingOption } from "@/components/product-buybox";
 import {
@@ -101,10 +104,10 @@ export default async function ProductPage({ params }: { params: Promise<{ slug: 
     description: productDescription(product, { priceCents: null, soldOut: false, isPreorder: false }),
     inLanguage: product.language.toLowerCase(),
     image: product.imageUrl
-      ? [(() => {
-          const u = displayImageUrl(product.imageUrl);
+      ? [product.imageUrl, ...(product.extraImages ?? [])].map((raw) => {
+          const u = displayImageUrl(raw);
           return u.startsWith("http") ? u : absoluteUrl(u);
-        })()]
+        })
       : undefined,
     url: absoluteUrl(`/prodotto/${product.slug}`),
     offers:
@@ -149,6 +152,18 @@ export default async function ProductPage({ params }: { params: Promise<{ slug: 
         : undefined,
   };
 
+  // Foto della galleria: la principale (ritagliata se disponibile) e poi le aggiuntive.
+  const galleryImages: GalleryImage[] = [];
+  if (product.imageUrl) {
+    const cutout = cutoutUrlIfReady(product.slug);
+    const src = cutout ?? displayImageUrl(product.imageUrl);
+    galleryImages.push({ src, unoptimized: !isOptimizableImage(src) || src.startsWith("/immagini/"), pad: Boolean(cutout) });
+    for (const url of product.extraImages ?? []) {
+      const extra = displayImageUrl(url);
+      galleryImages.push({ src: extra, unoptimized: !isOptimizableImage(extra) || extra.startsWith("/immagini/") });
+    }
+  }
+
   return (
     <>
       {isIndexable(product) ? (
@@ -186,15 +201,19 @@ export default async function ProductPage({ params }: { params: Promise<{ slug: 
           <span>{cleanName}</span>
         </nav>
         <section className="pp" style={{ marginTop: -24 }}>
-          <div className="gal">
-            <div className="main">
-              <ProductImage product={product} alt={productImageAlt(product)} sizes="(max-width: 760px) 92vw, 460px" priority main />
-              <span className="lang" style={{ fontSize: 13 }}>
-                {product.language}
-              </span>
-              {!product.imageUrl ? <span className="note">Illustrazione · la foto reale arriverà dal catalogo</span> : null}
+          {galleryImages.length ? (
+            <ProductGallery images={galleryImages} alt={productImageAlt(product)} badge={product.language} />
+          ) : (
+            <div className="gal">
+              <div className="main">
+                <ProductImage product={product} alt={productImageAlt(product)} sizes="(max-width: 760px) 92vw, 460px" priority main />
+                <span className="lang" style={{ fontSize: 13 }}>
+                  {product.language}
+                </span>
+                <span className="note">Illustrazione · la foto reale arriverà dal catalogo</span>
+              </div>
             </div>
-          </div>
+          )}
           <div className="info">
             <div className="pills">
               <span className="pill dark">{GAME_LABEL[product.game]}</span>
