@@ -12,6 +12,11 @@ const nextConfig: NextConfig = {
     // apertura di una foto (non ancora in cache) su telefono si vedeva arrivare dopo
     // qualche secondo. WebP è supportato da tutti i browser attuali.
     formats: ["image/webp"],
+    // Misure generate da Next per il srcset: con le più piccole (360/420) i telefoni a
+    // densità normale (2x) scaricano miniature più leggere invece di partire da 640px.
+    deviceSizes: [360, 420, 640, 768, 1024, 1280, 1600, 1920],
+    imageSizes: [64, 96, 128, 180, 256, 384],
+    qualities: [65, 75],
     // Le foto prodotto non cambiano mai una volta caricate: cache lunga sulle versioni
     // ridimensionate, così dalla seconda visita sono immediate.
     minimumCacheTTL: 60 * 60 * 24 * 30,

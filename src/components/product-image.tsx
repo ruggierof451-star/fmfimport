@@ -1,5 +1,5 @@
-import Image from "next/image";
 import { ProductArt } from "@/components/product-art";
+import { ImageFade } from "@/components/image-fade";
 import { cutoutUrlIfReady } from "@/lib/image-cutout";
 import { isOptimizableImage } from "@/lib/image-host";
 import { displayImageUrl } from "@/lib/blob-image";
@@ -11,6 +11,7 @@ import type { ArtInput } from "@/lib/product-art";
  *
  * Le immagini vengono sempre ridimensionate da Next per lo schermo di chi guarda
  * (vedi isOptimizableImage): su telefono si scarica una miniatura, non la foto intera.
+ * Mentre la foto si carica si vede un effetto "caricamento" (vedi ImageFade).
  */
 export function ProductImage({
   product,
@@ -24,28 +25,27 @@ export function ProductImage({
   sizes: string;
   priority?: boolean;
   /**
-   * Foto principale della scheda prodotto. Le foto caricate dall'admin sono già
-   * ridotte e compresse al caricamento, della misura giusta per questa posizione:
-   * servirle così come sono evita il passaggio dall'ottimizzatore di Next, che alla
-   * prima apertura (non ancora in cache) ritardava la foto di quasi un secondo.
+   * Foto principale della scheda prodotto. Le foto caricate dall'admin sono già ridotte e
+   * compresse al caricamento: servirle così com'è evita il passaggio dall'ottimizzatore di
+   * Next, che alla prima apertura (non ancora in cache) ritardava la foto.
    */
   main?: boolean;
 }) {
   if (!product.imageUrl) return <ProductArt product={product} />;
 
   const cutoutUrl = cutoutUrlIfReady(product.slug);
-  // foto dell'archivio privato servite da /img/… (vedi src/lib/blob-image.ts)
   const src = cutoutUrl ?? displayImageUrl(product.imageUrl);
+  const unoptimized = !isOptimizableImage(src) || (main === true && src.startsWith("/immagini/"));
 
   return (
-    <Image
+    <ImageFade
       src={src}
       alt={alt}
-      fill
       sizes={sizes}
-      style={{ objectFit: "contain", ...(cutoutUrl ? { padding: "8%" } : {}) }}
+      quality={65}
       priority={priority}
-      unoptimized={!isOptimizableImage(src) || (main === true && src.startsWith("/immagini/"))}
+      unoptimized={unoptimized}
+      pad={Boolean(cutoutUrl)}
     />
   );
 }
