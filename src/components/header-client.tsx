@@ -50,6 +50,18 @@ export function HeaderClient({
   transparent?: boolean;
 }) {
   const { count, openDrawer, menuOpen, setMenuOpen } = useCart();
+  // Rimbalzo del numero carrello quando aumenta (feedback "aggiunto al carrello").
+  const prevCount = useRef(count);
+  const [cartBump, setCartBump] = useState(false);
+  useEffect(() => {
+    if (count > prevCount.current) {
+      setCartBump(true);
+      const t = setTimeout(() => setCartBump(false), 450);
+      prevCount.current = count;
+      return () => clearTimeout(t);
+    }
+    prevCount.current = count;
+  }, [count]);
   const router = useRouter();
   const [q, setQ] = useState("");
   const [sugOpen, setSugOpen] = useState(false);
@@ -107,7 +119,7 @@ export function HeaderClient({
               <UserIcon />
               <span className="lbl">{isLoggedIn ? "Account" : "Accedi"}</span>
             </Link>
-            <button className="hicon" onClick={openDrawer} aria-label={`Carrello, ${count} articoli`}>
+            <button className={`hicon${cartBump ? " cart-bump" : ""}`} onClick={openDrawer} aria-label={`Carrello, ${count} articoli`}>
               <CartIcon />
               <span className="lbl">Carrello</span>
               {count > 0 ? <span className="badge">{count}</span> : null}

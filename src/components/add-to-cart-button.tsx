@@ -1,5 +1,6 @@
 "use client";
 
+import { useState } from "react";
 import { useCart } from "@/components/cart-context";
 
 export function AddToCartButton({
@@ -16,6 +17,7 @@ export function AddToCartButton({
   disabled?: boolean;
 }) {
   const { addItem, showToast } = useCart();
+  const [justAdded, setJustAdded] = useState(false);
   return (
     <button
       type="button"
@@ -24,9 +26,11 @@ export function AddToCartButton({
       onClick={() => {
         addItem(productId, quantity);
         showToast("Aggiunto al carrello");
+        setJustAdded(true);
+        setTimeout(() => setJustAdded(false), 1400);
       }}
     >
-      {disabled ? "Esaurito" : label ?? "Aggiungi al carrello"}
+      {disabled ? "Esaurito" : justAdded ? "✓ Aggiunto!" : label ?? "Aggiungi al carrello"}
     </button>
   );
 }

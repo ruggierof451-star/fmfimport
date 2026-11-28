@@ -556,3 +556,9 @@ table.admin th{font-size:12px;color:var(--muted);font-weight:600;text-transform:
 @media (prefers-reduced-motion:reduce){
   *,*::before,*::after{animation-duration:.001ms !important;animation-iteration-count:1 !important;transition-duration:.001ms !important;scroll-behavior:auto !important}
 }
+
+/* Animazione "aggiunto al carrello": rimbalzo dell'icona e del numero */
+@keyframes cart-bump{0%{transform:scale(1)}30%{transform:scale(1.28)}60%{transform:scale(.92)}100%{transform:scale(1)}}
+.cart-bump svg{animation:cart-bump .45s ease}
+.cart-bump .badge{animation:cart-bump .45s ease}
+@media (prefers-reduced-motion:reduce){.cart-bump svg,.cart-bump .badge{animation:none}}
