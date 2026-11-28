@@ -237,7 +237,11 @@ function Lightbox({
           zoomAt(tRef.current.s * (e.deltaY < 0 ? 1.15 : 1 / 1.15), p);
         }}
         onPointerDown={(e) => {
-          e.currentTarget.setPointerCapture(e.pointerId);
+          try {
+            e.currentTarget.setPointerCapture(e.pointerId);
+          } catch {
+            // alcuni browser rifiutano la cattura: i gesti funzionano lo stesso
+          }
           pointers.current.set(e.pointerId, { x: e.clientX, y: e.clientY });
           setTouching(true);
           const pts = [...pointers.current.values()];
