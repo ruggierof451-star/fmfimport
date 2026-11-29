@@ -35,27 +35,28 @@ const HOME_SECTIONS: { key: string; label: string }[] = [
 ];
 
 export default async function HomePage() {
-  const settings = await getPricingSettings();
-  const session = await getSession();
-  const isReseller = session?.role === "RESELLER";
-
-  const sections = await Promise.all(
-    HOME_SECTIONS.map(async (s) => ({
-      ...s,
-      items: await prisma.product.findMany({ where: { AND: [{ published: true }, LIST_META[s.key].where] }, take: 5 }),
-    }))
-  );
-
   // Vetrina dell'hero: prima i prodotti scelti dall'admin ("Vetrina in home", massimo 3); se
   // sono meno di 3 si completa da soli con foto reali, una per gioco/edizione diversa quando
   // possibile, poi con le altre. Le foto caricate (Vercel Blob, già scontornate con Photoroom o al
   // caricamento) si usano così come sono; quelle nella cartella del sito vengono ritagliate.
   const HERO_PHOTO_COUNT = 3;
-  const heroCandidates = await prisma.product.findMany({
-    where: { published: true, archived: false, deletedAt: null, condition: "NEW", imageUrl: { not: null } },
-    take: 40,
-    orderBy: [{ heroFeatured: "desc" }, { isNew: "desc" }, { updatedAt: "desc" }],
-  });
+
+  const [settings, session, sections, heroCandidates] = await Promise.all([
+    getPricingSettings(),
+    getSession(),
+    Promise.all(
+      HOME_SECTIONS.map(async (s) => ({
+        ...s,
+        items: await prisma.product.findMany({ where: { AND: [{ published: true }, LIST_META[s.key].where] }, take: 5 }),
+      }))
+    ),
+    prisma.product.findMany({
+      where: { published: true, archived: false, deletedAt: null, condition: "NEW", imageUrl: { not: null } },
+      take: 16,
+      orderBy: [{ heroFeatured: "desc" }, { isNew: "desc" }, { updatedAt: "desc" }],
+    }),
+  ]);
+  const isReseller = session?.role === "RESELLER";
   const heroResolved = (
     await Promise.all(
       heroCandidates.map(async (p) => {

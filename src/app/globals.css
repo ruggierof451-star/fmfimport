@@ -591,9 +591,9 @@ table.admin th{font-size:12px;color:var(--muted);font-weight:600;text-transform:
 .pg-hover:hover .pg-hint{opacity:0}
 .pg-count{position:absolute;left:10px;bottom:10px;font-size:12px;font-weight:600;background:rgba(255,255,255,.92);border-radius:999px;padding:3px 9px;pointer-events:none}
 .pg-thumbs{display:flex;gap:8px;margin-top:2px;overflow-x:auto;padding-bottom:4px;scrollbar-width:thin}
-.pg-thumbs button{flex:0 0 auto;width:64px;height:64px;border-radius:10px;border:1px solid var(--line);background:#fff;padding:4px;cursor:pointer;opacity:.75;transition:opacity .15s,border-color .15s}
+.pg-thumbs button{position:relative;flex:0 0 auto;width:64px;height:64px;border-radius:10px;border:1px solid var(--line);background:#fff;padding:0;cursor:pointer;opacity:.75;transition:opacity .15s,border-color .15s}
 .pg-thumbs button.on,.pg-thumbs button:hover{opacity:1;border-color:var(--ink)}
-.pg-thumbs img{width:100%;height:100%;object-fit:contain;display:block}
+.pg-thumbs .thumb-img{position:absolute;inset:4px}
 @media (max-width:900px){.pg-thumbs{justify-content:center}}
 .pg-lb{position:fixed;inset:0;z-index:1000;background:#fff;display:flex;align-items:center;justify-content:center;animation:pgIn .18s ease-out}
 @keyframes pgIn{from{opacity:0}to{opacity:1}}

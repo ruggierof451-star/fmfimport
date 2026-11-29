@@ -1,6 +1,7 @@
 "use client";
 
 import { useCallback, useEffect, useRef, useState } from "react";
+import Image from "next/image";
 import { ImageFade } from "@/components/image-fade";
 
 export interface GalleryImage {
@@ -131,8 +132,17 @@ export function ProductGallery({ images, alt, badge }: { images: GalleryImage[];
               className={i === index ? "on" : undefined}
               onClick={() => setIndex(i)}
             >
-              {/* eslint-disable-next-line @next/next/no-img-element */}
-              <img src={img.src} alt="" loading="lazy" />
+              <span className="thumb-img">
+                <Image
+                  src={img.src}
+                  alt=""
+                  fill
+                  sizes="72px"
+                  quality={60}
+                  unoptimized={img.unoptimized}
+                  style={{ objectFit: "contain" }}
+                />
+              </span>
             </button>
           ))}
         </div>
@@ -321,10 +331,14 @@ function Lightbox({
           if (!pointers.current.size) setTouching(false);
         }}
       >
-        {/* eslint-disable-next-line @next/next/no-img-element */}
-        <img
+        <Image
           src={img.src}
           alt={n > 1 ? `${alt} – foto ${index + 1} di ${n}` : alt}
+          width={1200}
+          height={1200}
+          sizes="100vw"
+          quality={85}
+          unoptimized={img.unoptimized}
           draggable={false}
           style={{
             transform: `translate(${t.x}px, ${t.y}px) scale(${t.s})`,
