@@ -21,8 +21,13 @@ export async function searchSuggestions(query: string): Promise<SearchSuggestion
   const products = await prisma.product.findMany({
     where: {
       published: true,
+      priceCents: { not: null },
       AND: terms.map((term) => ({
-        OR: [{ name: { contains: term } }, { setCode: { contains: term } }, { type: { contains: term } }],
+        OR: [
+          { name: { contains: term, mode: "insensitive" } },
+          { setCode: { contains: term, mode: "insensitive" } },
+          { type: { contains: term, mode: "insensitive" } },
+        ],
       })),
     },
     take: 6,

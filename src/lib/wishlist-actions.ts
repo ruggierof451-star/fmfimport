@@ -36,7 +36,7 @@ export async function getWishlistProductsAction(ids: string[]): Promise<Wishlist
   const clean = Array.from(new Set((ids ?? []).filter((x) => typeof x === "string"))).slice(0, 100);
   if (!clean.length) return [];
   const products = await prisma.product.findMany({
-    where: { id: { in: clean }, published: true, archived: false, deletedAt: null },
+    where: { id: { in: clean }, published: true, archived: false, deletedAt: null, priceCents: { not: null } },
   });
   const byId = new Map(products.map((p) => [p.id, p]));
   return clean

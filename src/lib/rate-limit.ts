@@ -51,12 +51,24 @@ export async function rateLimitReset(key: string): Promise<void> {
   }
 }
 
-/** Indirizzo IP del chiamante, dalle intestazioni del proxy (Vercel). */
+/**
+ * Indirizzo IP del chiamante, dalle intestazioni del proxy (Vercel). x-forwarded-for può
+ * contenere una lista: ogni proxy della catena AGGIUNGE la propria voce alla fine, quindi
+ * il primo valore è quello che il client ha scritto lui stesso nella richiesta (falsificabile
+ * a piacere) mentre l'ULTIMO è quello aggiunto dal proxy di Vercel, l'unico di cui ci si può
+ * fidare. Prendere il primo valore (come in precedenza) rende il limite anti-abuso per IP
+ * aggirabile semplicemente mandando un x-forwarded-for diverso ad ogni richiesta.
+ */
 export async function clientIp(): Promise<string> {
   const h = await headers();
+  const real = h.get("x-real-ip")?.trim();
+  if (real) return real;
   const fwd = h.get("x-forwarded-for");
-  if (fwd) return fwd.split(",")[0]!.trim();
-  return h.get("x-real-ip")?.trim() || "sconosciuto";
+  if (fwd) {
+    const parts = fwd.split(",").map((p) => p.trim()).filter(Boolean);
+    if (parts.length) return parts[parts.length - 1]!;
+  }
+  return "sconosciuto";
 }
 
 /** Messaggio uniforme quando si supera il limite. */

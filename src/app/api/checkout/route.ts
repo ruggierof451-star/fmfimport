@@ -3,9 +3,9 @@ import { z } from "zod";
 import { prisma } from "@/lib/prisma";
 import { computeCartTotals, extractVatCents } from "@/lib/pricing";
 import { getPricingSettings, toShippingRules } from "@/lib/settings";
-import { findVariant, lineDisplayName, lineIsOutOfStock, lineMaxQty, lineUnitPriceCents } from "@/lib/variants";
+import { findVariant, lineDisplayName, lineHasSellablePrice, lineIsOutOfStock, lineMaxQty, lineUnitPriceCents } from "@/lib/variants";
 import { cleanProductName } from "@/lib/product-art";
-import { getSession } from "@/lib/auth";
+import { getSession, getCurrentUser } from "@/lib/auth";
 import { validateDiscountCode } from "@/lib/discounts";
 import { subscribeNewsletterAction } from "@/lib/newsletter-actions";
 import { getStripe, isStripeConfigured } from "@/lib/stripe";
@@ -77,7 +77,12 @@ export async function POST(req: Request) {
   const settings = await getPricingSettings();
   const shippingRules = toShippingRules(settings);
   const session = await getSession();
-  const isReseller = session?.role === "RESELLER";
+  // Il ruolo nel cookie di sessione può essere superato (es. un rivenditore appena
+  // revocato da un admin, ma con sessione ancora valida per altri 30 giorni): per una cosa
+  // che vale soldi come il prezzo rivenditore si rilegge il ruolo vero dal database, non
+  // ci si fida del cookie.
+  const currentUser = session ? await getCurrentUser() : null;
+  const isReseller = currentUser?.role === "RESELLER";
 
   // La fattura è riservata ai rivenditori approvati (account con ruolo RESELLER, nati da
   // una richiesta "Lavora con noi" accettata manualmente): per chiunque altro una richiesta
@@ -119,6 +124,10 @@ export async function POST(req: Request) {
     }
     // Le varianti non hanno scelta di confezione.
     const packaging = variant ? ("SEALED" as const) : (item.packaging ?? ("SEALED" as const));
+    if (!lineHasSellablePrice(product, variant, isReseller, packaging, item.quantity)) {
+      problems.push(`"${displayName}" non è ancora in vendita.`);
+      return [];
+    }
     return [{ product, variant, displayName, quantity: item.quantity, packaging }];
   });
 
@@ -246,6 +255,7 @@ export async function POST(req: Request) {
   if (body.paymentMethod === "BANK_TRANSFER") {
     await sendOrderConfirmationEmail({
       to: customerEmail,
+      orderId: order.id,
       orderNumber: order.orderNumber,
       totalFormatted: formatEuro(order.totalCents),
       paymentMethod: "BANK_TRANSFER",

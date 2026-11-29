@@ -33,7 +33,19 @@ export async function markOrderPaid(orderId: string, source: string): Promise<{ 
   });
 
   if (order.couponCode) {
-    recordDiscountCodeUsage(order.couponCode).catch((err) => console.error("[pagamento] conteggio utilizzi codice sconto fallito:", err));
+    recordDiscountCodeUsage(order.couponCode)
+      .then(({ exceededLimit }) => {
+        if (!exceededLimit) return;
+        return prisma.orderStatusHistory.create({
+          data: {
+            orderId: order.id,
+            status: "PAYMENT_CONFIRMED",
+            note: `Codice sconto "${order.couponCode}" usato oltre il limite consentito (ordini pagati in parallelo): verificare manualmente.`,
+            changedBy: "system",
+          },
+        });
+      })
+      .catch((err) => console.error("[pagamento] conteggio utilizzi codice sconto fallito:", err));
   }
 
   const customerEmail =
@@ -42,6 +54,7 @@ export async function markOrderPaid(orderId: string, source: string): Promise<{ 
   if (customerEmail) {
     await sendOrderConfirmationEmail({
       to: customerEmail,
+      orderId: order.id,
       orderNumber: order.orderNumber,
       totalFormatted: formatEuro(order.totalCents),
       paymentMethod: order.paymentMethod,
@@ -114,11 +127,12 @@ export async function reconcilePendingStripeOrders(limit = 25, withinDays = 7): 
     take: limit,
   });
 
-  let confirmed = 0;
-  for (const order of pending) {
-    if (await syncOrderPaymentFromStripe(order)) confirmed += 1;
-  }
-  return confirmed;
+  // In parallelo invece che uno alla volta: con fino a `limit` ordini in sospeso, farli in
+  // sequenza voleva dire bloccare il caricamento della pagina ordini admin per un tempo
+  // proporzionale al numero di ordini (una chiamata a Stripe ciascuno). syncOrderPaymentFromStripe
+  // non solleva mai, quindi un ordine con problemi non blocca gli altri.
+  const results = await Promise.all(pending.map((order) => syncOrderPaymentFromStripe(order)));
+  return results.filter(Boolean).length;
 }
 
 /**

@@ -36,10 +36,7 @@ const MENU = [
   },
 ];
 
-const routeFor = (key: string) =>
-  ["pokemon-jp", "pokemon-cn", "pokemon-kr", "one-piece-jp", "one-piece-cn", "bgrade", "novita", "pokemon", "onepiece", "piu-venduti", "offerte"].includes(key)
-    ? `/${key}`
-    : `/${key}`;
+const routeFor = (key: string) => `/${key}`;
 
 export function HeaderClient({
   isLoggedIn,

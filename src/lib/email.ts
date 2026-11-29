@@ -126,6 +126,7 @@ export async function sendPaymentFailedEmail(params: { to: string; orderNumber: 
 
 export async function sendOrderConfirmationEmail(params: {
   to: string;
+  orderId: string;
   orderNumber: string;
   totalFormatted: string;
   paymentMethod?: "CARD" | "PAYPAL" | "BANK_TRANSFER";
@@ -168,7 +169,7 @@ export async function sendOrderConfirmationEmail(params: {
     blocks: {
       tabella_prodotti: itemsBlock,
       dati_bonifico: bankBlock,
-      pulsante_ordine: button(`${SITE_URL}/ordine/${encodeURIComponent(params.orderNumber)}`, "Vedi il tuo ordine", { gold: true }),
+      pulsante_ordine: button(`${SITE_URL}/ordine/${params.orderId}`, "Vedi il tuo ordine", { gold: true }),
     },
   });
   return send(params.to, subject, layout(`Ordine ${params.orderNumber} ricevuto — totale ${params.totalFormatted}.`, bodyHtml));

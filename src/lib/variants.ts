@@ -1,4 +1,4 @@
-import { unitPriceCentsFor, type PackagingChoice, type PriceableProduct } from "./pricing";
+import { unitPriceCentsFor, hasSellablePrice, type PackagingChoice, type PriceableProduct } from "./pricing";
 import { isOutOfStock, maxOrderableQty } from "./stock";
 
 /**
@@ -35,6 +35,18 @@ export function lineUnitPriceCents(
 ): number {
   if (variant) return variant.priceCents;
   return unitPriceCentsFor(product, isReseller, packaging, quantity);
+}
+
+/** Una variante ha sempre un prezzo proprio obbligatorio: non può mai essere "non in vendita". */
+export function lineHasSellablePrice(
+  product: PriceableProduct,
+  variant: VariantLike | null,
+  isReseller: boolean,
+  packaging: PackagingChoice,
+  quantity = 1
+): boolean {
+  if (variant) return true;
+  return hasSellablePrice(product, isReseller, packaging, quantity);
 }
 
 /** Disponibilità di una riga: le varianti non hanno magazzino proprio. */

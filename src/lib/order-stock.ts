@@ -87,16 +87,35 @@ export async function reserveOrderStock(orderId: string): Promise<void> {
   });
   if (claimed.count === 0) return; // non era stato restituito: scorte ancora impegnate
 
+  const order = await prisma.order.findUnique({ where: { id: orderId }, select: { status: true } });
   const items = await prisma.orderItem.findMany({
     where: { orderId },
     select: { productId: true, variantId: true, quantity: true },
   });
   for (const it of items) {
     if (it.variantId || !it.productId) continue;
-    // Read-modify-write per non scendere sotto zero (riattivazione: evento raro).
-    const p = await prisma.product.findUnique({ where: { id: it.productId }, select: { stockQty: true } });
-    if (!p || p.stockQty == null) continue;
-    await prisma.product.update({ where: { id: it.productId }, data: { stockQty: Math.max(0, p.stockQty - it.quantity) } });
+    // Scalo condizionato e atomico (come reserveStockInTx): evita che due pagamenti con
+    // carta confermati in parallelo per l'ultimo pezzo scalino entrambi senza controllo.
+    const claimedItem = await prisma.product.updateMany({
+      where: { id: it.productId, stockQty: { gte: it.quantity } },
+      data: { stockQty: { decrement: it.quantity } },
+    });
+    if (claimedItem.count === 0) {
+      // Il cliente ha già pagato: non si può rifiutare l'ordine a questo punto. Si azzera
+      // la scorta (non può scendere sotto zero) e si segnala per revisione manuale invece
+      // di vendere oltre il disponibile in silenzio.
+      await prisma.product.updateMany({ where: { id: it.productId, stockQty: { not: null, gt: 0 } }, data: { stockQty: 0 } });
+      await prisma.orderStatusHistory
+        .create({
+          data: {
+            orderId,
+            status: order?.status ?? "PENDING_PAYMENT",
+            note: `Scorte insufficienti per il prodotto ${it.productId} al momento della conferma del pagamento: verificare manualmente la disponibilità (possibile overselling).`,
+            changedBy: "system",
+          },
+        })
+        .catch((err) => console.error("[order-stock] impossibile registrare l'avviso di overselling:", err));
+    }
   }
 }
 

@@ -54,7 +54,27 @@ export async function validateDiscountCode(
   return { ok: true, code: row.code, percentOffBps: row.percentOffBps };
 }
 
-/** Incrementa il contatore utilizzi quando un ordine con questo codice viene pagato davvero. */
-export async function recordDiscountCodeUsage(code: string): Promise<void> {
-  await prisma.discountCode.update({ where: { code }, data: { usedCount: { increment: 1 } } }).catch(() => {});
+/**
+ * Incrementa il contatore utilizzi quando un ordine con questo codice viene pagato davvero.
+ * L'incremento è condizionato e atomico (confronta-e-scambia su usedCount): se nel
+ * frattempo altri ordini pagati in parallelo hanno già esaurito maxUses, l'incremento
+ * viene comunque registrato (il cliente ha già pagato, l'ordine non si può annullare da
+ * solo) ma la funzione segnala il superamento del limite così chi chiama può avvisare
+ * l'admin, invece di far sparire in silenzio un codice "a uso limitato" usato più volte
+ * del previsto.
+ */
+export async function recordDiscountCodeUsage(code: string): Promise<{ exceededLimit: boolean }> {
+  for (let attempt = 0; attempt < 5; attempt++) {
+    const row = await prisma.discountCode.findUnique({ where: { code }, select: { usedCount: true, maxUses: true } });
+    if (!row) return { exceededLimit: false };
+    const claimed = await prisma.discountCode.updateMany({
+      where: { code, usedCount: row.usedCount },
+      data: { usedCount: row.usedCount + 1 },
+    });
+    if (claimed.count === 1) {
+      return { exceededLimit: row.maxUses != null && row.usedCount >= row.maxUses };
+    }
+    // un altro ordine ha incrementato il contatore nel frattempo: si riprova con il valore aggiornato
+  }
+  return { exceededLimit: true };
 }
