@@ -104,35 +104,40 @@ export default async function AdminProductsPage({
       <BackButton />
       <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", flexWrap: "wrap", gap: 12 }}>
         <h1 style={{ fontSize: 26, fontWeight: 600 }}>Prodotti ({total})</h1>
-        <div style={{ display: "flex", gap: 8, flexWrap: "wrap" }}>
-          <form style={{ display: "flex", gap: 8, flexWrap: "wrap" }}>
-            <input type="hidden" name="view" value={view} />
-            <input className="in" name="q" defaultValue={sp.q ?? ""} placeholder="Cerca per nome…" style={{ width: 260 }} />
-            <select className="in" name="game" defaultValue={gameFilter ?? ""}>
-              <option value="">Tutti i giochi</option>
-              {GAME_FILTERS.map((g) => (
-                <option key={g.key} value={g.key}>
-                  {g.label}
-                </option>
-              ))}
-            </select>
-            <select className="in" name="lang" defaultValue={langFilter ?? ""}>
-              <option value="">Tutte le lingue</option>
-              {LANGUAGE_FILTERS.map((l) => (
-                <option key={l.key} value={l.key}>
-                  {l.label}
-                </option>
-              ))}
-            </select>
-            <button className="btn btn-dark btn-sm" type="submit">
-              Filtra
-            </button>
-          </form>
-          <Link href="/admin/prodotti/nuovo" className="btn btn-sm" style={{ background: "var(--gold)", color: "#000" }}>
-            + Nuovo prodotto
-          </Link>
-        </div>
+        <Link href="/admin/prodotti/nuovo" className="btn btn-sm" style={{ background: "var(--gold)", color: "#000" }}>
+          + Nuovo prodotto
+        </Link>
       </div>
+
+      <form style={{ display: "flex", gap: 10, flexWrap: "wrap", alignItems: "stretch" }}>
+        <input type="hidden" name="view" value={view} />
+        <input
+          className="in"
+          name="q"
+          defaultValue={sp.q ?? ""}
+          placeholder="Cerca per nome…"
+          style={{ flex: "2 1 220px", width: "auto" }}
+        />
+        <select className="in" name="game" defaultValue={gameFilter ?? ""} style={{ flex: "1 1 170px", width: "auto" }}>
+          <option value="">Tutti i giochi</option>
+          {GAME_FILTERS.map((g) => (
+            <option key={g.key} value={g.key}>
+              {g.label}
+            </option>
+          ))}
+        </select>
+        <select className="in" name="lang" defaultValue={langFilter ?? ""} style={{ flex: "1 1 170px", width: "auto" }}>
+          <option value="">Tutte le lingue</option>
+          {LANGUAGE_FILTERS.map((l) => (
+            <option key={l.key} value={l.key}>
+              {l.label}
+            </option>
+          ))}
+        </select>
+        <button className="btn btn-dark btn-sm" type="submit" style={{ flex: "0 0 auto" }}>
+          Filtra
+        </button>
+      </form>
 
       <div className="seg" style={{ background: "var(--soft)", alignSelf: "flex-start" }} role="tablist">
         {TABS.map((t) => (
