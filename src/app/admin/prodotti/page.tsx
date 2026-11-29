@@ -1,6 +1,6 @@
 import Link from "next/link";
 import { prisma } from "@/lib/prisma";
-import { Prisma } from "@/generated/prisma";
+import { Prisma, Game, Language } from "@/generated/prisma";
 import { formatEuro } from "@/lib/pricing";
 import { cleanProductName } from "@/lib/product-art";
 import { BackButton } from "@/components/back-button";
@@ -10,6 +10,7 @@ import { AdminDeleteAllProducts } from "@/components/admin-delete-all-products";
 export const metadata = { title: "Admin · Prodotti" };
 
 type View = "disponibili" | "esauriti" | "archiviati" | "eliminati";
+type GameFilter = "POKEMON" | "ONE_PIECE" | "ALTRI";
 
 const TABS: { key: View; label: string }[] = [
   { key: "disponibili", label: "Disponibili" },
@@ -18,16 +19,39 @@ const TABS: { key: View; label: string }[] = [
   { key: "eliminati", label: "Eliminati" },
 ];
 
+const GAME_FILTERS: { key: GameFilter; label: string }[] = [
+  { key: "POKEMON", label: "Pokémon" },
+  { key: "ONE_PIECE", label: "One Piece" },
+  { key: "ALTRI", label: "Altri TCG" },
+];
+
+const LANGUAGE_FILTERS: { key: Language; label: string }[] = [
+  { key: "IT", label: "Italiano" },
+  { key: "JP", label: "Giapponese" },
+  { key: "CN", label: "Cinese" },
+  { key: "KR", label: "Coreano" },
+  { key: "EN", label: "Inglese" },
+];
+
+const PAGE_SIZE = 50;
+
 export default async function AdminProductsPage({
   searchParams,
 }: {
-  searchParams: Promise<{ q?: string; view?: string }>;
+  searchParams: Promise<{ q?: string; view?: string; game?: string; lang?: string; page?: string }>;
 }) {
   const sp = await searchParams;
   const view: View = (TABS.some((t) => t.key === sp.view) ? sp.view : "disponibili") as View;
+  const gameFilter: GameFilter | undefined = GAME_FILTERS.some((g) => g.key === sp.game) ? (sp.game as GameFilter) : undefined;
+  const langFilter: Language | undefined = LANGUAGE_FILTERS.some((l) => l.key === sp.lang) ? (sp.lang as Language) : undefined;
+  const page = Math.max(1, Number(sp.page) || 1);
 
   const where: Prisma.ProductWhereInput = {};
-  if (sp.q) where.name = { contains: sp.q };
+  if (sp.q) where.name = { contains: sp.q, mode: "insensitive" };
+  if (gameFilter === "POKEMON") where.game = Game.POKEMON;
+  else if (gameFilter === "ONE_PIECE") where.game = Game.ONE_PIECE;
+  else if (gameFilter === "ALTRI") where.game = { in: [Game.YUGIOH, Game.DRAGON_BALL] };
+  if (langFilter) where.language = langFilter;
 
   if (view === "eliminati") {
     where.deletedAt = { not: null };
@@ -44,8 +68,9 @@ export default async function AdminProductsPage({
     where.OR = [{ stockQty: null }, { stockQty: { gt: 0 } }];
   }
 
-  const [products, counts] = await Promise.all([
-    prisma.product.findMany({ where, orderBy: { updatedAt: "desc" }, take: 100 }),
+  const [products, total, counts] = await Promise.all([
+    prisma.product.findMany({ where, orderBy: { updatedAt: "desc" }, skip: (page - 1) * PAGE_SIZE, take: PAGE_SIZE }),
+    prisma.product.count({ where }),
     Promise.all([
       prisma.product.count({ where: { deletedAt: null, archived: false, OR: [{ stockQty: null }, { stockQty: { gt: 0 } }] } }),
       prisma.product.count({ where: { deletedAt: null, archived: false, stockQty: 0 } }),
@@ -59,18 +84,48 @@ export default async function AdminProductsPage({
     archiviati: counts[2],
     eliminati: counts[3],
   };
+  const totalPages = Math.max(1, Math.ceil(total / PAGE_SIZE));
+
+  // Costruisce l'URL della lista mantenendo i filtri attuali, cambiandone solo alcuni.
+  const buildHref = (overrides: Record<string, string | undefined>) => {
+    const params = new URLSearchParams();
+    const merged = { view, q: sp.q, game: gameFilter, lang: langFilter, page: String(page), ...overrides };
+    if (merged.view && merged.view !== "disponibili") params.set("view", merged.view);
+    if (merged.q) params.set("q", merged.q);
+    if (merged.game) params.set("game", merged.game);
+    if (merged.lang) params.set("lang", merged.lang);
+    if (merged.page && merged.page !== "1") params.set("page", merged.page);
+    const qs = params.toString();
+    return `/admin/prodotti${qs ? `?${qs}` : ""}`;
+  };
 
   return (
     <div style={{ display: "flex", flexDirection: "column", gap: 20 }}>
       <BackButton />
       <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", flexWrap: "wrap", gap: 12 }}>
-        <h1 style={{ fontSize: 26, fontWeight: 600 }}>Prodotti ({products.length})</h1>
+        <h1 style={{ fontSize: 26, fontWeight: 600 }}>Prodotti ({total})</h1>
         <div style={{ display: "flex", gap: 8, flexWrap: "wrap" }}>
-          <form style={{ display: "flex", gap: 8 }}>
+          <form style={{ display: "flex", gap: 8, flexWrap: "wrap" }}>
             <input type="hidden" name="view" value={view} />
             <input className="in" name="q" defaultValue={sp.q ?? ""} placeholder="Cerca per nome…" style={{ width: 260 }} />
+            <select className="in" name="game" defaultValue={gameFilter ?? ""}>
+              <option value="">Tutti i giochi</option>
+              {GAME_FILTERS.map((g) => (
+                <option key={g.key} value={g.key}>
+                  {g.label}
+                </option>
+              ))}
+            </select>
+            <select className="in" name="lang" defaultValue={langFilter ?? ""}>
+              <option value="">Tutte le lingue</option>
+              {LANGUAGE_FILTERS.map((l) => (
+                <option key={l.key} value={l.key}>
+                  {l.label}
+                </option>
+              ))}
+            </select>
             <button className="btn btn-dark btn-sm" type="submit">
-              Cerca
+              Filtra
             </button>
           </form>
           <Link href="/admin/prodotti/nuovo" className="btn btn-sm" style={{ background: "var(--gold)", color: "#000" }}>
@@ -81,12 +136,7 @@ export default async function AdminProductsPage({
 
       <div className="seg" style={{ background: "var(--soft)", alignSelf: "flex-start" }} role="tablist">
         {TABS.map((t) => (
-          <Link
-            key={t.key}
-            href={`/admin/prodotti?view=${t.key}${sp.q ? `&q=${encodeURIComponent(sp.q)}` : ""}`}
-            role="tab"
-            className={view === t.key ? "on" : ""}
-          >
+          <Link key={t.key} href={buildHref({ view: t.key, page: undefined })} role="tab" className={view === t.key ? "on" : ""}>
             {t.label} ({countByView[t.key]})
           </Link>
         ))}
@@ -102,6 +152,7 @@ export default async function AdminProductsPage({
             <tr>
               <th>Prodotto</th>
               <th>Categoria</th>
+              <th>Lingua</th>
               <th>Prezzo</th>
               <th>Prezzo rivenditore</th>
               <th>Stock</th>
@@ -122,6 +173,7 @@ export default async function AdminProductsPage({
                   ) : null}
                 </td>
                 <td>{p.category}</td>
+                <td>{LANGUAGE_FILTERS.find((l) => l.key === p.language)?.label ?? p.language}</td>
                 <td>{p.priceCents != null ? formatEuro(p.priceCents) : <span className="muted">non in vendita</span>}</td>
                 <td>{p.resellerPriceCents != null ? formatEuro(p.resellerPriceCents) : "—"}</td>
                 <td>{p.stockQty ?? "n/d"}</td>
@@ -136,7 +188,7 @@ export default async function AdminProductsPage({
             ))}
             {products.length === 0 ? (
               <tr>
-                <td colSpan={8} className="muted">
+                <td colSpan={9} className="muted">
                   Nessun prodotto in questa sezione.
                 </td>
               </tr>
@@ -144,6 +196,24 @@ export default async function AdminProductsPage({
           </tbody>
         </table>
       </div>
+
+      {totalPages > 1 ? (
+        <div style={{ display: "flex", justifyContent: "center", alignItems: "center", gap: 12 }}>
+          {page > 1 ? (
+            <Link className="btn btn-sm" href={buildHref({ page: String(page - 1) })}>
+              ← Pagina precedente
+            </Link>
+          ) : null}
+          <span className="muted">
+            Pagina {page} di {totalPages}
+          </span>
+          {page < totalPages ? (
+            <Link className="btn btn-sm" href={buildHref({ page: String(page + 1) })}>
+              Pagina successiva →
+            </Link>
+          ) : null}
+        </div>
+      ) : null}
     </div>
   );
 }
