@@ -67,6 +67,29 @@ export function unitPriceCentsFor(
   return product.priceCents ?? 0;
 }
 
+/**
+ * true se questo prodotto (prodotto principale, non una variante — quelle hanno sempre un
+ * prezzo proprio obbligatorio) ha davvero un prezzo impostato per queste condizioni:
+ * priceCents null = "non ancora in vendita", da non confondere con un prezzo di 0€. Va
+ * controllato lato server prima di accettare una riga in carrello/checkout, altrimenti
+ * unitPriceCentsFor ricadrebbe silenziosamente su 0.
+ */
+export function hasSellablePrice(
+  product: PriceableProduct,
+  isReseller: boolean,
+  packaging: PackagingChoice = "SEALED",
+  quantity = 1
+): boolean {
+  if (isReseller) {
+    const tier = resellerTierFor(product.resellerTiers, quantity);
+    if (tier) return true;
+    if (product.resellerPriceCents != null) return true;
+  }
+  if (packaging === "NO_WRAP" && product.noWrapPriceCents != null) return true;
+  if (packaging === "DAMAGED" && product.damagedPriceCents != null) return true;
+  return product.priceCents != null;
+}
+
 export interface ShippingRules {
   freeShippingThresholdCents: number;
   standardShippingFeeCents: number;

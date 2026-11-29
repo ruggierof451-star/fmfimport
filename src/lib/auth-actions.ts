@@ -174,8 +174,12 @@ export async function requestPasswordResetAction(
 
   // Il link di reset NON viene mai mostrato a schermo in produzione: chiunque può chiedere
   // il reset di qualsiasi email, quindi esporlo permetterebbe di prendere il controllo di
-  // un account altrui. Il ripiego a schermo resta solo in sviluppo, quando non c'è email.
-  const showFallbackLink = !emailResult.ok && process.env.NODE_ENV !== "production";
+  // un account altrui. NODE_ENV da solo non basta come interruttore: se per errore un
+  // ambiente pubblico (es. un'anteprima) risultasse "non production", basterebbe che l'invio
+  // email fallisse per regalare il link a chiunque. Serve quindi un secondo interruttore
+  // esplicito, pensato solo per lo sviluppo in locale, spento di default ovunque.
+  const showFallbackLink =
+    !emailResult.ok && process.env.NODE_ENV !== "production" && process.env.DEV_SHOW_RESET_LINK === "true";
   if (!emailResult.ok && process.env.NODE_ENV === "production") {
     console.error("[password-reset] invio email fallito: link non mostrato per sicurezza.");
   }

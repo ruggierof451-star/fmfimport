@@ -45,7 +45,10 @@ export async function CatalogPage({ listKey, searchParams }: { listKey: string; 
   // Conteggi per i filtri — calcolati sul pool pre-filtro (coerente col prototipo: mostra quante
   // opzioni rimarrebbero disponibili, non quante sono già selezionate).
   const poolWhere = usedFallback ? meta.fallbackWhere ?? meta.where : meta.where;
-  const pool = await prisma.product.findMany({ where: { AND: [{ published: true }, poolWhere ?? {}] } });
+  const pool = await prisma.product.findMany({
+    where: { AND: [{ published: true }, poolWhere ?? {}] },
+    select: { game: true, language: true, onOrder: true, type: true },
+  });
   const counts = {
     gamePk: pool.filter((p) => p.game === Game.POKEMON).length,
     gameOp: pool.filter((p) => p.game === Game.ONE_PIECE).length,

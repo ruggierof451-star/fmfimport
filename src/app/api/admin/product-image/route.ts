@@ -3,6 +3,7 @@ import { revalidatePath } from "next/cache";
 import { z } from "zod";
 import { prisma } from "@/lib/prisma";
 import { requireAdmin } from "@/lib/auth";
+import { cleanupOrphanedUploadedImages } from "@/lib/uploaded-image-cleanup";
 
 /**
  * Sostituisce la foto di un prodotto (solo admin) con una già caricata nel database
@@ -41,5 +42,8 @@ export async function POST(req: Request) {
   });
   revalidatePath(`/prodotto/${product.slug}`);
   revalidatePath("/", "layout");
+  if (product.imageUrl && product.imageUrl !== imageUrl) {
+    cleanupOrphanedUploadedImages([product.imageUrl]).catch((err) => console.error("[product-image] pulizia foto orfane fallita:", err));
+  }
   return NextResponse.json({ ok: true });
 }

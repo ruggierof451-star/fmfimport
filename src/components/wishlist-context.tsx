@@ -42,6 +42,23 @@ export function WishlistProvider({ children }: { children: React.ReactNode }) {
     }
   }, [ids]);
 
+  // Sincronizza tra schede/finestre: localStorage è per origine, non per scheda, ma senza
+  // questo ascolto toccare un cuore in una scheda non aggiorna il contatore nelle altre
+  // finché non si ricarica la pagina. L'evento "storage" arriva solo alle ALTRE schede,
+  // mai a quella che ha scritto, quindi non crea un giro infinito con l'effetto sopra.
+  useEffect(() => {
+    function onStorage(e: StorageEvent) {
+      if (e.key !== KEY) return;
+      try {
+        setIds(e.newValue ? JSON.parse(e.newValue) : []);
+      } catch {
+        /* valore non valido: ignora */
+      }
+    }
+    window.addEventListener("storage", onStorage);
+    return () => window.removeEventListener("storage", onStorage);
+  }, []);
+
   const has = useCallback((id: string) => ids.includes(id), [ids]);
   const toggle = useCallback((id: string) => setIds((p) => (p.includes(id) ? p.filter((x) => x !== id) : [id, ...p])), []);
   const remove = useCallback((id: string) => setIds((p) => p.filter((x) => x !== id)), []);

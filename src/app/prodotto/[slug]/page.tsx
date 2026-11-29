@@ -89,8 +89,12 @@ export default async function ProductPage({ params }: { params: Promise<{ slug: 
   ];
   const listKey = gameListKeyFor(product.game);
   const langKey = languageListKeyFor(product.game, product.language);
-  const soldOut = isOutOfStock(product.stockQty);
-  const cap = maxOrderableQty(product.stockQty);
+  // Prodotto principale ancora senza un prezzo impostato (import in corso, admin che non
+  // l'ha ancora compilato): non è acquistabile finché priceCents non viene valorizzato,
+  // nemmeno in una confezione alternativa.
+  const mainHasPrice = product.priceCents != null || (canChoosePackaging && (product.noWrapPriceCents != null || product.damagedPriceCents != null));
+  const soldOut = isOutOfStock(product.stockQty) || !mainHasPrice;
+  const cap = mainHasPrice ? maxOrderableQty(product.stockQty) : 0;
 
   // Dati strutturati Product: prezzo pubblico IVA inclusa del prodotto principale
   // (mai il prezzo rivenditore) e disponibilità reale.
@@ -258,7 +262,7 @@ export default async function ProductPage({ params }: { params: Promise<{ slug: 
                 resellerTiers={resellerTiers}
               />
             </div>
-            {soldOut && !product.variants.length && !product.isPreorder ? (
+            {soldOut && mainHasPrice && !product.variants.length && !product.isPreorder ? (
               <div style={{ marginTop: 4 }}>
                 <StockAlertForm productId={product.id} defaultEmail={session?.email ?? ""} />
               </div>

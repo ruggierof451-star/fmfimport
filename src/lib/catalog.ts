@@ -52,7 +52,15 @@ export interface ListMeta {
 }
 
 // Non trattiamo prodotti B-Grade: esclusi sempre dal catalogo pubblico, qualunque sia lo stato di pubblicazione.
-const PUBLISHED: Prisma.ProductWhereInput = { published: true, condition: "NEW", archived: false, deletedAt: null };
+// priceCents: null = prezzo non ancora impostato dall'admin ("non in vendita"): non deve
+// comparire nel catalogo pubblico, anche se pubblicato (altrimenti verrebbe mostrato a 0€).
+const PUBLISHED: Prisma.ProductWhereInput = {
+  published: true,
+  condition: "NEW",
+  archived: false,
+  deletedAt: null,
+  priceCents: { not: null },
+};
 
 const POKEMON_SEGMENT = [
   { key: "pokemon-it", label: "Italiano" },
@@ -248,13 +256,19 @@ export async function listCatalog(key: string, filters: CatalogFilters, isResell
       : {}),
   };
 
+  // Tetto di sicurezza: i prezzi (anche rivenditore/scaglioni) e l'ordinamento si calcolano
+  // qui in JS perché dipendono da chi guarda, quindi non sono spostabili in SQL senza
+  // riscrivere tutta la pipeline di pricing. Finché il catalogo resta in questo ordine di
+  // grandezza va bene; il tetto evita che una categoria enorme carichi tutto in RAM a ogni
+  // richiesta.
+  const CATALOG_SAFETY_CAP = 2000;
   let where: Prisma.ProductWhereInput = { AND: [PUBLISHED, meta.where, combinable] };
-  let all = await prisma.product.findMany({ where });
+  let all = await prisma.product.findMany({ where, take: CATALOG_SAFETY_CAP });
   let usedFallback = false;
 
   if (!all.length && meta.fallbackWhere) {
     where = { AND: [PUBLISHED, meta.fallbackWhere, combinable] };
-    all = await prisma.product.findMany({ where });
+    all = await prisma.product.findMany({ where, take: CATALOG_SAFETY_CAP });
     usedFallback = true;
   }
 

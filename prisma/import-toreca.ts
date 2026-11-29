@@ -68,8 +68,9 @@ async function main() {
   const products = await prisma.product.findMany({ select: { id: true, supplierCode: true, name: true, slug: true, condition: true } });
   const candidates: MatchCandidate[] = products;
 
-  // Rimuove le righe "da rivedere" lasciate da un run precedente di questo script, per non duplicarle.
-  await prisma.supplierLink.deleteMany({ where: { productId: null } });
+  // Righe "da rivedere" di un run precedente: si cancellano solo a fine corsa (vedi sotto),
+  // non ora, così un crash a metà non le perde.
+  const staleReviewIds = (await prisma.supplierLink.findMany({ where: { productId: null }, select: { id: true } })).map((r) => r.id);
 
   const syncLog = await prisma.syncLog.create({
     data: { trigger: "MANUAL", source: "fornitore-account-live-browse", status: "SUCCESS", triggeredBy: "ruggierof451@gmail.com" },
@@ -82,6 +83,16 @@ async function main() {
 
   for (const row of rows) {
     const decodedName = decodeHtmlEntities(row.name);
+
+    // Prezzo fornitore malformato (vuoto, non numerico, negativo): niente fallback a NaN
+    // silenzioso nel database, la riga va a "da rivedere" come una mancata corrispondenza.
+    const priceCents = parseInt(row.price, 10);
+    if (!Number.isFinite(priceCents) || priceCents < 0) {
+      needsReview++;
+      errorRows.push({ identifier: `${row.sku} — ${decodedName}`, message: `Prezzo fornitore non valido: "${row.price}".` });
+      continue;
+    }
+
     const outcome = matchSupplierRow({ supplierCode: row.sku, name: decodedName }, candidates);
 
     if (outcome.kind === "exact_code" || outcome.kind === "exact_name") {
@@ -96,7 +107,7 @@ async function main() {
         where: { id: product.id },
         data: {
           supplierCode: row.sku,
-          supplierCostCents: parseInt(row.price, 10),
+          supplierCostCents: priceCents,
           costVatTreatment: "NET_OF_VAT",
           costIsEstimated: false,
           description: row.desc,
@@ -111,7 +122,7 @@ async function main() {
         data: {
           supplierCode: row.sku,
           supplierName: decodedName,
-          costCents: parseInt(row.price, 10),
+          costCents: priceCents,
           costVatTreatment: "NET_OF_VAT",
           matchConfidence: null,
         },
@@ -123,6 +134,12 @@ async function main() {
       });
     }
   }
+
+  // Rimuove le righe "da rivedere" lasciate da un run precedente SOLO ora che questo run è
+  // arrivato in fondo (per id specifici raccolti prima del ciclo): se si cancellasse prima
+  // del ciclo, un crash a metà importazione perderebbe la coda di revisione precedente
+  // senza che quella nuova sia completa.
+  if (staleReviewIds.length) await prisma.supplierLink.deleteMany({ where: { id: { in: staleReviewIds } } });
 
   await prisma.syncLog.update({
     where: { id: syncLog.id },

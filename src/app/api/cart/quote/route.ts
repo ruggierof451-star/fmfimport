@@ -4,10 +4,10 @@ import { prisma } from "@/lib/prisma";
 import { computeCartTotals } from "@/lib/pricing";
 import { getPricingSettings, toShippingRules } from "@/lib/settings";
 import { cleanProductName } from "@/lib/product-art";
-import { findVariant, lineIsOutOfStock, lineMaxQty, lineUnitPriceCents } from "@/lib/variants";
+import { findVariant, lineHasSellablePrice, lineIsOutOfStock, lineMaxQty, lineUnitPriceCents } from "@/lib/variants";
 import { cutoutUrlIfReady } from "@/lib/image-cutout";
 import { displayImageUrl } from "@/lib/blob-image";
-import { getSession } from "@/lib/auth";
+import { getSession, getCurrentUser } from "@/lib/auth";
 import { validateDiscountCode } from "@/lib/discounts";
 
 /**
@@ -40,7 +40,10 @@ export async function POST(req: Request) {
   const settings = await getPricingSettings();
   const shipping = toShippingRules(settings);
   const session = await getSession();
-  const isReseller = session?.role === "RESELLER";
+  // Come al checkout: il ruolo nel cookie può essere superato (rivenditore appena
+  // revocato), quindi per il prezzo si rilegge il ruolo vero dal database.
+  const currentUser = session ? await getCurrentUser() : null;
+  const isReseller = currentUser?.role === "RESELLER";
   const discount = couponCode
     ? await validateDiscountCode(couponCode, { userId: session?.userId, email: session?.email })
     : { ok: false as const };
@@ -53,7 +56,7 @@ export async function POST(req: Request) {
 
   // variantId nelle risposte: indica quale riga del carrello toccare (assente = prodotto
   // principale, in tutte le confezioni).
-  const removed: { productId: string; variantId?: string; reason: "not_found" | "unpublished" }[] = [];
+  const removed: { productId: string; variantId?: string; reason: "not_found" | "unpublished" | "not_for_sale" }[] = [];
   const adjusted: { productId: string; variantId?: string; requestedQty: number; availableQty: number }[] = [];
 
   const lines = items.flatMap((item) => {
@@ -83,6 +86,10 @@ export async function POST(req: Request) {
     }
     // Le varianti non hanno scelta di confezione.
     const packaging = variant ? ("SEALED" as const) : (item.packaging ?? "SEALED");
+    if (!lineHasSellablePrice(product, variant, isReseller, packaging, quantity)) {
+      removed.push({ productId: item.productId, variantId: item.variantId, reason: "not_for_sale" });
+      return [];
+    }
     return [{ product, variant, quantity, packaging }];
   });
 

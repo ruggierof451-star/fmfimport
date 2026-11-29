@@ -8,6 +8,7 @@ import { releaseOrderStock, reserveOrderStock, isStockReleasingStatus } from "@/
 import { notifyStockBack } from "@/lib/stock-alert-actions";
 import { sendOrderStatusEmail } from "@/lib/email";
 import { recordDiscountCodeUsage } from "@/lib/discounts";
+import { cleanupOrphanedUploadedImages } from "@/lib/uploaded-image-cleanup";
 
 // Varianti acquistabili (es. "Busta singola"): nome + prezzo pubblico IVA inclusa.
 // id presente = variante già esistente da aggiornare; assente = nuova.
@@ -455,6 +456,18 @@ export async function updateProductAction(input: ProductUpdateInput): Promise<{ 
     await notifyStockBack(data.id).catch((err) => console.error("[prodotti] avvisi disponibilità falliti:", err));
   }
 
+  // Foto sostituite in questo salvataggio: se la vecchia immagine (principale o nelle
+  // "altre foto") non è più usata da nessun prodotto, la cancella dal database. Un campo
+  // non incluso in questo salvataggio (undefined) resta quello di prima, quindi conta
+  // come "non cambiato", non come rimosso.
+  const finalImageUrl = data.imageUrl === undefined ? existing.imageUrl : data.imageUrl || null;
+  const finalExtraImages = data.extraImages === undefined ? existing.extraImages : data.extraImages;
+  const newUrls = new Set([finalImageUrl, ...finalExtraImages].filter(Boolean) as string[]);
+  const oldUrls = [existing.imageUrl, ...existing.extraImages].filter((u): u is string => !!u && !newUrls.has(u));
+  if (oldUrls.length) {
+    cleanupOrphanedUploadedImages(oldUrls).catch((err) => console.error("[prodotti] pulizia foto orfane fallita:", err));
+  }
+
   revalidatePath("/admin/prodotti");
   revalidatePath(`/admin/prodotti/${data.id}`);
   revalidatePath("/", "layout"); // aggiorna subito catalogo, categorie e pagina prodotto pubblici
@@ -524,7 +537,19 @@ export async function updateOrderStatusAction(input: {
   ]);
 
   if (before && before.paymentStatus !== "PAID" && updated.paymentStatus === "PAID" && before.couponCode) {
-    recordDiscountCodeUsage(before.couponCode).catch((err) => console.error("[admin] conteggio utilizzi codice sconto fallito:", err));
+    recordDiscountCodeUsage(before.couponCode)
+      .then(({ exceededLimit }) => {
+        if (!exceededLimit) return;
+        return prisma.orderStatusHistory.create({
+          data: {
+            orderId: input.orderId,
+            status: input.status,
+            note: `Codice sconto "${before.couponCode}" usato oltre il limite consentito (ordini pagati in parallelo): verificare manualmente.`,
+            changedBy: "system",
+          },
+        });
+      })
+      .catch((err) => console.error("[admin] conteggio utilizzi codice sconto fallito:", err));
   }
 
   // Scorte: se l'ordine passa ad annullato/rimborsato le restituisce; se da annullato
@@ -668,9 +693,14 @@ export async function deleteOrderAction(input: { orderId: string }) {
  * gli ordini di prova. Operazione irreversibile: prima restituisce le scorte di eventuali
  * ordini ancora "impegnati", così non si perde magazzino.
  */
-export async function deleteAllOrdersAction() {
+const DELETE_ALL_ORDERS_CONFIRM = "ELIMINA TUTTO";
+
+export async function deleteAllOrdersAction(input: { confirm: string }) {
   const admin = await requireAdmin();
   if (!admin) return { ok: false, error: "Non autorizzato." };
+  if (input.confirm.trim() !== DELETE_ALL_ORDERS_CONFIRM) {
+    return { ok: false, error: `Per confermare scrivi esattamente "${DELETE_ALL_ORDERS_CONFIRM}".` };
+  }
 
   const held = await prisma.order.findMany({ where: { stockReleased: false }, select: { id: true } });
   for (const o of held) await releaseOrderStock(o.id);

@@ -47,11 +47,14 @@ export default async function HomePage() {
     Promise.all(
       HOME_SECTIONS.map(async (s) => ({
         ...s,
-        items: await prisma.product.findMany({ where: { AND: [{ published: true }, LIST_META[s.key].where] }, take: 5 }),
+        items: await prisma.product.findMany({
+          where: { AND: [{ published: true, priceCents: { not: null } }, LIST_META[s.key].where] },
+          take: 5,
+        }),
       }))
     ),
     prisma.product.findMany({
-      where: { published: true, archived: false, deletedAt: null, condition: "NEW", imageUrl: { not: null } },
+      where: { published: true, archived: false, deletedAt: null, condition: "NEW", imageUrl: { not: null }, priceCents: { not: null } },
       take: 16,
       orderBy: [{ heroFeatured: "desc" }, { isNew: "desc" }, { updatedAt: "desc" }],
     }),

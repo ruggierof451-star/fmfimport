@@ -13,7 +13,12 @@ export default async function AdminOrdersPage({ searchParams }: { searchParams: 
   const sp = await searchParams;
   const where: Prisma.OrderWhereInput = {};
   if (sp.status) where.status = sp.status as Prisma.EnumOrderStatusFilter["equals"];
-  if (sp.q) where.OR = [{ orderNumber: { contains: sp.q } }, { guestEmail: { contains: sp.q } }, { shipName: { contains: sp.q } }];
+  if (sp.q)
+    where.OR = [
+      { orderNumber: { contains: sp.q, mode: "insensitive" } },
+      { guestEmail: { contains: sp.q, mode: "insensitive" } },
+      { shipName: { contains: sp.q, mode: "insensitive" } },
+    ];
 
   // Prima di mostrare la lista, allinea gli ordini già incassati su Stripe ma rimasti in
   // attesa (webhook mancato o in ritardo): l'admin non deve sistemare niente a mano.

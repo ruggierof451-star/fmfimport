@@ -16,7 +16,7 @@ export function AdminDeleteAllOrdersButton() {
     const typed = window.prompt('Questo elimina TUTTI gli ordini, per sempre. Per confermare scrivi: ELIMINA TUTTO');
     if (typed !== "ELIMINA TUTTO") return;
     setSaving(true);
-    const res = await deleteAllOrdersAction();
+    const res = await deleteAllOrdersAction({ confirm: typed });
     setSaving(false);
     if (!res.ok) {
       alert(res.error ?? "Errore durante l'eliminazione.");

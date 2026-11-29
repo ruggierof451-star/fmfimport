@@ -5,6 +5,7 @@ import { Footer } from "@/components/footer";
 import { prisma } from "@/lib/prisma";
 import { formatEuro } from "@/lib/pricing";
 import { syncOrderPaymentFromStripe } from "@/lib/order-payment";
+import { getSession } from "@/lib/auth";
 
 // Pagina personale o di servizio: fuori da Google.
 export const metadata = { title: "Ordine confermato", robots: { index: false, follow: false } };
@@ -20,6 +21,14 @@ export default async function OrderConfirmationPage({ params }: { params: Promis
   const { id } = await params;
   let order = await prisma.order.findUnique({ where: { id }, include: { items: true } });
   if (!order) notFound();
+
+  // Un ordine legato a un account è visibile solo a chi è loggato con quell'account (o a un
+  // admin): l'id da solo non basta. Gli ordini da ospite (userId nullo) restano raggiungibili
+  // con il solo id, come il link nell'email di conferma — non c'è un account da verificare.
+  if (order.userId) {
+    const session = await getSession();
+    if (!session || (session.userId !== order.userId && session.role !== "ADMIN")) notFound();
+  }
 
   // Rete di sicurezza: se il cliente ha pagato ma il webhook non è ancora arrivato (o non
   // è configurato), chiediamo direttamente a Stripe e confermiamo l'ordine qui, senza che
