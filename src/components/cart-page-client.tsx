@@ -3,7 +3,7 @@
 import Link from "next/link";
 import Image from "next/image";
 import { useCart } from "@/components/cart-context";
-import { ShipBar } from "@/components/cart-drawer";
+import { ShipBar, ImportShipBar } from "@/components/cart-drawer";
 import { CouponField } from "@/components/coupon-field";
 import { formatEuro } from "@/lib/pricing";
 import { isOptimizableImage } from "@/lib/image-host";
@@ -91,11 +91,10 @@ export function CartPageClient() {
                 />
               ) : null}
               {totals.hasImportShipment ? (
-                <div className="muted" style={{ fontSize: 13 }}>
-                  {totals.importShippingFree
-                    ? "Spedizione su ordinazione gratuita (ordine ≥ €300) 🎉"
-                    : `I prodotti su ordinazione viaggiano in una spedizione a parte (${formatEuro(totals.importShippingCents)}). Gratuita sopra €300.`}
-                </div>
+                <ImportShipBar
+                  importSubtotalCents={totals.importSubtotalCents}
+                  importShippingFree={totals.importShippingFree}
+                />
               ) : null}
               <div className="r">
                 <span>Prodotti ({count})</span>

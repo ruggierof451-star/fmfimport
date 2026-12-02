@@ -48,6 +48,7 @@ export interface Quote {
     qualifiesForFreeShipping: boolean;
     hasImportShipment: boolean;
     importShippingCents: number;
+    importSubtotalCents: number;
     importShippingFree: boolean;
     hasNormalShipment: boolean;
   };

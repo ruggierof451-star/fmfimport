@@ -124,6 +124,8 @@ export interface CartTotals {
    * spedizione include la quota fissa dedicata, mostrata separatamente se utile. */
   hasImportShipment: boolean;
   importShippingCents: number;
+  /** Subtotale dei soli prodotti su ordinazione (per la barra di progresso verso €300). */
+  importSubtotalCents: number;
   /** true se la spedizione import è gratuita (subtotale prodotti su ordinazione ≥ €300). */
   importShippingFree: boolean;
   /** true se nel carrello c'è almeno un prodotto "normale" (in magazzino): solo questa
@@ -178,6 +180,7 @@ export function computeCartTotals(lines: CartLineInput[], shipping: ShippingRule
     qualifiesForFreeShipping,
     hasImportShipment,
     importShippingCents,
+    importSubtotalCents,
     importShippingFree,
     hasNormalShipment,
   };
