@@ -47,8 +47,8 @@ export function AdminPricingForm({ settings }: { settings: PricingSettings }) {
         <input className="in" value={shipFee} onChange={(e) => setShipFee(e.target.value)} />
       </label>
       <div className="alert info">
-        <b>Spese di importazione</b> (solo prodotti su ordinazione, si sommano alla spedizione standard e sono
-        gratuite sopra la soglia di spedizione gratuita): fino a 2 kg 12 €, 2-5 kg 16 €, 5-10 kg 21 €.
+        <b>Spese di importazione</b> (solo prodotti su ordinazione, si sommano alla spedizione standard e si pagano
+        sempre, anche sopra la soglia di spedizione gratuita): fino a 2 kg 12 €, 2-5 kg 16 €, 5-10 kg 21 €.
       </div>
       <button className="btn btn-dark" type="submit" disabled={saving} style={{ alignSelf: "flex-start" }}>
         {saving ? "Salvataggio…" : "Salva impostazioni"}

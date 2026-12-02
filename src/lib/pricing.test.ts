@@ -158,9 +158,10 @@ describe("computeCartTotals — spese di importazione", () => {
     const fee = (g: number) => computeCartTotals([{ unitPriceCents: 1000, quantity: 1, isImport: true, weightGrams: g }], SHIPPING).importFeeCents;
     expect([fee(1500), fee(3000), fee(7000)]).toEqual([1200, 1600, 2100]);
   });
-  it("sopra soglia: entrambe gratuite; senza prodotti import nessuna spesa", () => {
+  it("sopra soglia: spedizione gratuita ma spese di importazione dovute; senza import nessuna spesa", () => {
     const t = computeCartTotals(mixed(50000), SHIPPING);
-    expect(t.shippingCents + t.importFeeCents).toBe(0);
+    expect(t.shippingCents).toBe(0);
+    expect(t.importFeeCents).toBe(1200);
     expect(computeCartTotals([{ unitPriceCents: 5000, quantity: 1 }], SHIPPING).importFeeCents).toBe(0);
   });
 });
