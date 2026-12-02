@@ -5,6 +5,7 @@ import { useRouter } from "next/navigation";
 import { createProductAction } from "@/lib/admin-actions";
 import { ImageUploadField } from "@/components/image-upload-field";
 import { AdminGalleryField } from "@/components/admin-gallery-field";
+import { AdminAutoPrice, AdminVatRegimeSelect } from "@/components/admin-auto-price";
 import { AdminVariantsEditor, variantsPayload, type VariantDraft } from "@/components/admin-variants-editor";
 import { AdminResellerTiersEditor, tiersPayload, type TierDraft } from "@/components/admin-reseller-tiers-editor";
 
@@ -62,6 +63,8 @@ export function AdminNewProductForm({ existingTypes = [] }: { existingTypes?: st
   const [noWrapPriceEuro, setNoWrapPriceEuro] = useState("");
   const [damagedPriceEuro, setDamagedPriceEuro] = useState("");
   const [costEuro, setCostEuro] = useState("");
+  const [vatRegime, setVatRegime] = useState<"ORDINARY" | "MARGIN">("MARGIN");
+  const costCentsNow = toCents(costEuro);
   const [stockQty, setStockQty] = useState("");
   const [weightGrams, setWeightGrams] = useState("");
   const [published, setPublished] = useState(true);
@@ -117,6 +120,7 @@ export function AdminNewProductForm({ existingTypes = [] }: { existingTypes?: st
       priceCents: toCents(priceEuro),
       resellerPriceCents: toCents(resellerPriceEuro),
       supplierCostCents: toCents(costEuro),
+      vatRegime,
       stockQty: stockQty.trim() === "" ? null : parseInt(stockQty, 10),
       weightGrams: weightGrams.trim() === "" ? null : parseInt(weightGrams, 10),
       published,
@@ -215,9 +219,20 @@ export function AdminNewProductForm({ existingTypes = [] }: { existingTypes?: st
       </label>
 
       <label className="fl">
-        Prezzo di vendita (€, IVA inclusa) — vuoto = non in vendita
-        <input className="in" value={priceEuro} onChange={(e) => setPriceEuro(e.target.value)} placeholder="es. 89.90" />
+        Costo di acquisto (€) — il prezzo di vendita si calcola da questo
+        <input className="in" value={costEuro} onChange={(e) => setCostEuro(e.target.value)} placeholder="es. 60.00" />
       </label>
+
+      <AdminVatRegimeSelect value={vatRegime} onChange={setVatRegime} />
+
+      {costCentsNow != null ? (
+        <AdminAutoPrice costCents={costCentsNow} regime={vatRegime} />
+      ) : (
+        <label className="fl">
+          Prezzo di vendita (€, IVA inclusa) — senza costo si inserisce a mano; vuoto = non in vendita
+          <input className="in" value={priceEuro} onChange={(e) => setPriceEuro(e.target.value)} placeholder="es. 89.90" />
+        </label>
+      )}
 
       <label className="fl">
         Prezzo rivenditore (€, IVA inclusa) — opzionale
@@ -241,10 +256,6 @@ export function AdminNewProductForm({ existingTypes = [] }: { existingTypes?: st
 
       <AdminVariantsEditor value={variants} onChange={setVariants} mainLabel={type === "__altro__" ? customType : type} />
 
-      <label className="fl">
-        Costo di acquisto (€) — uso interno, opzionale
-        <input className="in" value={costEuro} onChange={(e) => setCostEuro(e.target.value)} placeholder="es. 60.00" />
-      </label>
 
       <label className="fl">
         Quantità in stock

@@ -5,6 +5,7 @@ import { useRouter } from "next/navigation";
 import { updateProductAction, deleteProductAction, archiveProductAction, unarchiveProductAction } from "@/lib/admin-actions";
 import { ImageUploadField } from "@/components/image-upload-field";
 import { AdminGalleryField } from "@/components/admin-gallery-field";
+import { AdminAutoPrice, AdminVatRegimeSelect } from "@/components/admin-auto-price";
 import { AdminVariantsEditor, variantDraftsFrom, variantsPayload } from "@/components/admin-variants-editor";
 import { AdminResellerTiersEditor, tierDraftsFrom, tiersPayload } from "@/components/admin-reseller-tiers-editor";
 import type { Product, ProductVariant, ResellerPriceTier } from "@/generated/prisma";
@@ -48,8 +49,11 @@ const DEFAULT_TYPES = ["Booster box", "Slim box", "Display", "Tin", "Deck", "Col
 export function AdminProductForm({
   product,
   existingTypes = [],
+  isToreca = false,
 }: {
   product: Product & { variants: ProductVariant[]; resellerTiers: ResellerPriceTier[] };
+  /** true se il prodotto viene dall'importazione Toreca: regime IVA sempre ordinario. */
+  isToreca?: boolean;
   existingTypes?: string[];
 }) {
   const router = useRouter();
@@ -81,6 +85,8 @@ export function AdminProductForm({
     product.damagedPriceCents != null ? (product.damagedPriceCents / 100).toFixed(2) : ""
   );
   const [costEuro, setCostEuro] = useState(product.supplierCostCents != null ? (product.supplierCostCents / 100).toFixed(2) : "");
+  const [vatRegime, setVatRegime] = useState<"ORDINARY" | "MARGIN">(product.vatRegime);
+  const costCentsNow = toCents(costEuro);
   const [stockQty, setStockQty] = useState(product.stockQty != null ? String(product.stockQty) : "");
   const [weightGrams, setWeightGrams] = useState(product.weightGrams != null ? String(product.weightGrams) : "");
   const [published, setPublished] = useState(product.published);
@@ -155,6 +161,7 @@ export function AdminProductForm({
       priceCents: toCents(priceEuro),
       resellerPriceCents: toCents(resellerPriceEuro),
       supplierCostCents: toCents(costEuro),
+      vatRegime: isToreca ? "ORDINARY" : vatRegime,
       stockQty: stockQty.trim() === "" ? null : parseInt(stockQty, 10),
       published,
       noWrapPriceCents: JP_CATEGORIES.has(category) && type === "Booster box" ? toCents(noWrapPriceEuro) : null,
@@ -311,9 +318,31 @@ export function AdminProductForm({
       <hr style={{ border: "none", borderTop: "1px solid #2A2A2A", margin: "4px 0" }} />
 
       <label className="fl">
-        Prezzo di vendita (€, IVA inclusa) — vuoto = non in vendita
-        <input className="in" value={priceEuro} onChange={(e) => setPriceEuro(e.target.value)} placeholder="es. 89.90" />
+        Costo di acquisto (€) — il prezzo di vendita si calcola da questo
+        <input className="in" value={costEuro} onChange={(e) => setCostEuro(e.target.value)} placeholder="es. 60.00" />
       </label>
+
+      {isToreca ? (
+        <p className="muted" style={{ margin: 0, fontSize: 13 }}>
+          Regime IVA ordinario (prodotto importato da Toreca).
+        </p>
+      ) : (
+        <AdminVatRegimeSelect value={vatRegime} onChange={setVatRegime} />
+      )}
+
+      {costCentsNow != null ? (
+        <AdminAutoPrice
+          costCents={costCentsNow}
+          regime={isToreca ? "ORDINARY" : vatRegime}
+          vatRateBps={product.vatRateBps}
+          costIncludesVat={product.costVatTreatment === "GROSS_WITH_VAT"}
+        />
+      ) : (
+        <label className="fl">
+          Prezzo di vendita (€, IVA inclusa) — senza costo si inserisce a mano; vuoto = non in vendita
+          <input className="in" value={priceEuro} onChange={(e) => setPriceEuro(e.target.value)} placeholder="es. 89.90" />
+        </label>
+      )}
 
       <label className="fl">
         Prezzo rivenditore (€, IVA inclusa) — opzionale, visibile solo ai rivenditori approvati
@@ -338,10 +367,6 @@ export function AdminProductForm({
 
       <AdminVariantsEditor value={variants} onChange={setVariants} mainLabel={type === "__altro__" ? customType : type} />
 
-      <label className="fl">
-        Costo di acquisto (€) — uso interno, opzionale
-        <input className="in" value={costEuro} onChange={(e) => setCostEuro(e.target.value)} placeholder="es. 60.00" />
-      </label>
 
       <label className="fl">
         Quantità in stock (vuoto = non tracciata)
