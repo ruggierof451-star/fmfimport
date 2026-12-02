@@ -1,3 +1,6 @@
+"use client";
+
+import { usePathname } from "next/navigation";
 import { isHolidaySeason } from "@/lib/season";
 
 /**
@@ -5,10 +8,21 @@ import { isHolidaySeason } from "@/lib/season";
  * ogni fiocco è un piccolo elemento animato dal compositore della GPU, quindi non pesa
  * sullo scorrimento. Non riceve i clic (pointer-events: none), si disattiva da sola per
  * chi ha scelto "riduci animazioni" e compare solo nel periodo natalizio.
+ * Non appare mai nell'area admin.
  */
 
-// Posizioni/ritardi/velocità fissi (non casuali a ogni render) così l'HTML del server e del
-// browser coincidono sempre. 28 fiocchi: abbastanza per l'effetto, pochi per restare leggeri.
+// Stelline fisse che brillano in angoli del viewport — decorazione natalizia discreta.
+const STARS = [
+  { top: 8, left: 3, delay: 0.0, dur: 3.1 },
+  { top: 15, left: 97, delay: 1.4, dur: 2.6 },
+  { top: 5, left: 50, delay: 0.7, dur: 3.4 },
+  { top: 22, left: 88, delay: 2.1, dur: 2.9 },
+  { top: 11, left: 72, delay: 1.8, dur: 3.2 },
+  { top: 18, left: 18, delay: 0.3, dur: 2.7 },
+  { top: 7, left: 35, delay: 2.5, dur: 3.0 },
+  { top: 25, left: 62, delay: 1.1, dur: 2.8 },
+];
+
 const FLAKES = [
   { left: 4, delay: 0.0, dur: 11, size: 10, op: 0.8 },
   { left: 9, delay: 3.2, dur: 14, size: 7, op: 0.6 },
@@ -41,24 +55,43 @@ const FLAKES = [
 ];
 
 export function HolidaySnow() {
+  const pathname = usePathname();
   if (!isHolidaySeason()) return null;
+  if (pathname.startsWith("/admin")) return null;
   return (
-    <div className="snow" aria-hidden="true">
-      {FLAKES.map((f, i) => (
+    <>
+      <div className="snow" aria-hidden="true">
+        {FLAKES.map((f, i) => (
+          <span
+            key={i}
+            className="flake"
+            style={{
+              left: `${f.left}%`,
+              fontSize: `${f.size}px`,
+              opacity: f.op,
+              animationDelay: `${f.delay}s`,
+              animationDuration: `${f.dur}s`,
+            }}
+          >
+            ❄
+          </span>
+        ))}
+      </div>
+      {STARS.map((s, i) => (
         <span
           key={i}
-          className="flake"
+          className="xmas-star"
+          aria-hidden="true"
           style={{
-            left: `${f.left}%`,
-            fontSize: `${f.size}px`,
-            opacity: f.op,
-            animationDelay: `${f.delay}s`,
-            animationDuration: `${f.dur}s`,
+            top: `${s.top}vh`,
+            left: `${s.left}%`,
+            animationDelay: `${s.delay}s`,
+            animationDuration: `${s.dur}s`,
           }}
         >
-          ❄
+          ★
         </span>
       ))}
-    </div>
+    </>
   );
 }

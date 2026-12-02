@@ -48,6 +48,7 @@ export interface Quote {
     qualifiesForFreeShipping: boolean;
     hasImportShipment: boolean;
     importShippingCents: number;
+    importShippingFree: boolean;
     hasNormalShipment: boolean;
   };
   removed: { productId: string; variantId?: string; reason: string }[];

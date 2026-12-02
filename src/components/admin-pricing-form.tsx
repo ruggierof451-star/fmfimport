@@ -49,7 +49,7 @@ export function AdminPricingForm({ settings }: { settings: PricingSettings }) {
         <input className="in" value={shipFee} onChange={(e) => setShipFee(e.target.value)} />
       </label>
       <label className="fl">
-        Costo spedizione prodotti in importazione (€) — su ordinazione, non in magazzino: spedizione a parte, mai gratuita
+        Costo spedizione prodotti in importazione (€) — su ordinazione, non in magazzino: spedizione a parte, gratuita sopra €300
         <input className="in" value={importShipFee} onChange={(e) => setImportShipFee(e.target.value)} />
       </label>
       <button className="btn btn-dark" type="submit" disabled={saving} style={{ alignSelf: "flex-start" }}>

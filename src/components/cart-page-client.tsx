@@ -92,7 +92,9 @@ export function CartPageClient() {
               ) : null}
               {totals.hasImportShipment ? (
                 <div className="muted" style={{ fontSize: 13 }}>
-                  I prodotti su ordinazione viaggiano in una spedizione a parte ({formatEuro(totals.importShippingCents)}).
+                  {totals.importShippingFree
+                    ? "Spedizione su ordinazione gratuita (ordine ≥ €300) 🎉"
+                    : `I prodotti su ordinazione viaggiano in una spedizione a parte (${formatEuro(totals.importShippingCents)}). Gratuita sopra €300.`}
                 </div>
               ) : null}
               <div className="r">
