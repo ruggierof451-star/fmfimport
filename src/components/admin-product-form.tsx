@@ -82,6 +82,7 @@ export function AdminProductForm({
   );
   const [costEuro, setCostEuro] = useState(product.supplierCostCents != null ? (product.supplierCostCents / 100).toFixed(2) : "");
   const [stockQty, setStockQty] = useState(product.stockQty != null ? String(product.stockQty) : "");
+  const [weightGrams, setWeightGrams] = useState(product.weightGrams != null ? String(product.weightGrams) : "");
   const [published, setPublished] = useState(product.published);
   const [variants, setVariants] = useState(() => variantDraftsFrom(product.variants));
   const [tiers, setTiers] = useState(() => tierDraftsFrom(product.resellerTiers));
@@ -158,6 +159,7 @@ export function AdminProductForm({
       published,
       noWrapPriceCents: JP_CATEGORIES.has(category) && type === "Booster box" ? toCents(noWrapPriceEuro) : null,
       damagedPriceCents: JP_CATEGORIES.has(category) && type === "Booster box" ? toCents(damagedPriceEuro) : null,
+      weightGrams: weightGrams.trim() === "" ? null : parseInt(weightGrams, 10),
       variants: variantsResult.variants,
       resellerTiers: tiersResult.tiers,
     });
@@ -344,6 +346,11 @@ export function AdminProductForm({
       <label className="fl">
         Quantità in stock (vuoto = non tracciata)
         <input className="in" value={stockQty} onChange={(e) => setStockQty(e.target.value)} placeholder="es. 12, oppure vuoto" />
+      </label>
+
+      <label className="fl">
+        Peso di una confezione (grammi) — per l&apos;etichetta di spedizione BRT
+        <input className="in" value={weightGrams} onChange={(e) => setWeightGrams(e.target.value)} placeholder="es. 350" />
       </label>
 
       <label className="check">

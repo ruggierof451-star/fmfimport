@@ -145,6 +145,12 @@ model Product {
   stockQty            Int? // null = disponibilità non tracciata, 0 = esaurito, >0 = quantità nota
   stockLastCheckedAt  DateTime?
 
+  /// Peso di UNA unità (confezione sigillata), in grammi: serve a calcolare il peso totale
+  /// del collo per generare l'etichetta di spedizione BRT. Null = non ancora pesato: in
+  /// quel caso si usa un peso stimato di default (vedi lib/brt.ts), così la generazione
+  /// dell'etichetta funziona comunque finché l'admin non compila il dato reale.
+  weightGrams Int?
+
   published  Boolean @default(true)
   isNew      Boolean @default(false)
   isPreorder Boolean @default(false)
@@ -407,6 +413,28 @@ model Order {
 
   trackingCarrier String?
   trackingNumber  String?
+
+  // Spedizione BRT: dati del servizio REST "Shipment" (vedi lib/brt.ts). Il nostro account è
+  // in modalità "Conferma Esplicita", quindi CREATE crea la spedizione ma non la rende
+  // visibile alla filiale finché non arriva una CONFIRM (possibile solo 5 minuti dopo il
+  // CREATE); fino alla conferma si può ancora cancellarla (DELETE) e rigenerarla.
+  /// Riferimento numerico assegnato da noi al momento del CREATE: insieme a
+  /// senderCustomerCode e brtAlphanumericRef identifica la spedizione per CONFIRM/DELETE.
+  brtNumericRef        Int?      @unique
+  /// Riferimento alfanumerico assegnato da noi (il numero ordine): stessa funzione di
+  /// brtNumericRef, lato BRT i due viaggiano sempre assieme.
+  brtAlphanumericRef   String?
+  /// Barcode BRT stampato sull'etichetta (createResponse.labels[].parcelID).
+  brtParcelId          String?
+  /// Etichetta in PDF restituita da BRT, pronta per la stampa/ristampa (nessuna nuova
+  /// chiamata CREATE finché non viene cancellata e rigenerata).
+  brtLabelPdf          Bytes?
+  /// Quando è stata creata la spedizione lato BRT: serve a sapere da quando è permesso
+  /// confermarla (5 minuti dopo) e, finché non confermata, cancellarla.
+  brtCreatedAt         DateTime?
+  /// Quando la spedizione è stata confermata (resa visibile alla filiale). Null = non ancora
+  /// confermata: la spedizione può ancora essere cancellata e rigenerata.
+  brtConfirmedAt       DateTime?
 
   items         OrderItem[]
   statusHistory OrderStatusHistory[]

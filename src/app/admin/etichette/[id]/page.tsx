@@ -2,6 +2,8 @@ import { notFound } from "next/navigation";
 import { prisma } from "@/lib/prisma";
 import { BackButton } from "@/components/back-button";
 import { PrintButton } from "@/components/print-button";
+import { AdminBrtLabelActions } from "@/components/admin-brt-label-actions";
+import { isBrtConfigured } from "@/lib/brt";
 
 export const metadata = { title: "Admin · Etichetta" };
 
@@ -26,6 +28,22 @@ export default async function AdminLabelPage({ params }: { params: Promise<{ id:
         <BackButton fallbackHref="/admin/etichette" />
         <PrintButton />
       </div>
+
+      {isBrtConfigured() ? (
+        <div className="no-print admin-card" style={{ display: "flex", flexDirection: "column", gap: 10 }}>
+          <b>Spedizione BRT</b>
+          <AdminBrtLabelActions
+            orderId={order.id}
+            hasLabel={!!order.brtParcelId}
+            confirmed={!!order.brtConfirmedAt}
+            canConfirmAt={order.brtCreatedAt ? order.brtCreatedAt.getTime() + 5 * 60 * 1000 : null}
+          />
+        </div>
+      ) : (
+        <div className="no-print alert info">
+          Credenziali BRT non configurate: l&apos;etichetta qui sotto resta quella provvisoria da compilare sul sito del corriere.
+        </div>
+      )}
 
       <div className="label-sheet">
         <div className="label-box">

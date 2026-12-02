@@ -63,6 +63,7 @@ export function AdminNewProductForm({ existingTypes = [] }: { existingTypes?: st
   const [damagedPriceEuro, setDamagedPriceEuro] = useState("");
   const [costEuro, setCostEuro] = useState("");
   const [stockQty, setStockQty] = useState("");
+  const [weightGrams, setWeightGrams] = useState("");
   const [published, setPublished] = useState(true);
   const [isNew, setIsNew] = useState(false);
   const [isPreorder, setIsPreorder] = useState(false);
@@ -117,6 +118,7 @@ export function AdminNewProductForm({ existingTypes = [] }: { existingTypes?: st
       resellerPriceCents: toCents(resellerPriceEuro),
       supplierCostCents: toCents(costEuro),
       stockQty: stockQty.trim() === "" ? null : parseInt(stockQty, 10),
+      weightGrams: weightGrams.trim() === "" ? null : parseInt(weightGrams, 10),
       published,
       isNew,
       isPreorder,
@@ -247,6 +249,11 @@ export function AdminNewProductForm({ existingTypes = [] }: { existingTypes?: st
       <label className="fl">
         Quantità in stock
         <input className="in" value={stockQty} onChange={(e) => setStockQty(e.target.value)} placeholder="es. 12, oppure vuoto" />
+      </label>
+
+      <label className="fl">
+        Peso di una confezione (grammi) — per l&apos;etichetta di spedizione BRT
+        <input className="in" value={weightGrams} onChange={(e) => setWeightGrams(e.target.value)} placeholder="es. 350" />
       </label>
 
       <fieldset style={{ border: "none", padding: 0, margin: 0, display: "flex", flexDirection: "column", gap: 8 }}>
