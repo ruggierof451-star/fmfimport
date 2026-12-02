@@ -94,7 +94,7 @@ export default async function HomePage() {
   const perks = [
     { title: "Originali e sigillati", desc: "Da distribuzione autorizzata, mai riconfezionati.", icon: "ball" as const },
     { title: "Prezzi chiari", desc: "Listino visibile a tutti, sconti riservati ai rivenditori registrati.", icon: "tag" as const },
-    { title: "Spedizione gratuita", desc: `Sugli ordini sopra ${formatEuro(settings.freeShippingThresholdCents)}, con tracking.`, icon: "box" as const },
+    { title: "Spedizione gratuita", desc: `Sugli ordini sopra i ${formatEuro(settings.freeShippingThresholdCents)}, con tracking.`, icon: "box" as const },
     { title: "Disponibilità aggiornata", desc: "Scorte e prezzi sincronizzati con magazzino e fornitori.", icon: "sync" as const },
   ];
   return (
