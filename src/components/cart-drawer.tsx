@@ -2,13 +2,14 @@
 
 import Link from "next/link";
 import Image from "next/image";
-import { useCart } from "@/components/cart-context";
+import { useCart, useCartRows } from "@/components/cart-context";
 import { formatEuro } from "@/lib/pricing";
 import { isOptimizableImage } from "@/lib/image-host";
 import { CouponField } from "@/components/coupon-field";
 import { PACKAGING_LABEL } from "@/lib/catalog";
 
 export function CartDrawer() {
+  const rows = useCartRows();
   const { items, quote, drawerOpen, closeDrawer, setQuantity, removeItem, count } = useCart();
 
   if (!drawerOpen) return null;
@@ -30,8 +31,12 @@ export function CartDrawer() {
               <p>Aggiungi un prodotto dal catalogo.</p>
             </div>
           ) : (
-            quote?.lines.map((line) => (
-              <div className="line" key={`${line.productId}-${line.variantId ?? ""}-${line.packaging ?? "SEALED"}`}>
+            rows.map(({ key, line }) => !line ? (
+              <div className="line" key={key} aria-busy="true">
+                <div className="tx muted">Aggiungo al carrello…</div>
+              </div>
+            ) : (
+              <div className="line" key={key}>
                 <Link className="im" href={`/prodotto/${line.slug}`} aria-hidden="true" tabIndex={-1}>
                   {line.imageUrl ? (
                     <Image src={line.imageUrl} alt="" fill sizes="64px" style={{ objectFit: "contain" }} unoptimized={!isOptimizableImage(line.imageUrl)} />
