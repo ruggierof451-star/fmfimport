@@ -401,10 +401,17 @@ export function CheckoutForm({
             <CouponField />
             {totals ? (
               <>
-                <ShipBar
-                  missing={totals.freeShippingRemainderCents}
-                  pct={Math.min(100, (totals.subtotalCents / Math.max(1, totals.subtotalCents + totals.freeShippingRemainderCents)) * 100)}
-                />
+                {totals.hasNormalShipment ? (
+                  <ShipBar
+                    missing={totals.freeShippingRemainderCents}
+                    pct={Math.min(100, (totals.subtotalCents / Math.max(1, totals.subtotalCents + totals.freeShippingRemainderCents)) * 100)}
+                  />
+                ) : null}
+                {totals.hasImportShipment ? (
+                  <div className="muted" style={{ fontSize: 13 }}>
+                    I prodotti su ordinazione viaggiano in una spedizione a parte ({formatEuro(totals.importShippingCents)}).
+                  </div>
+                ) : null}
                 {totals.discountCents > 0 ? (
                   <div className="r ok">
                     <span>Sconto</span>

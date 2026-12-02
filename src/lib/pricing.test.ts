@@ -4,6 +4,7 @@ import { computeCartTotals, extractVatCents, unitPriceCentsFor, formatEuro, type
 const SHIPPING: ShippingRules = {
   freeShippingThresholdCents: 20000, // 200,00 €
   standardShippingFeeCents: 790, // 7,90 €
+  importShippingFeeCents: 1800, // 18,00 €
 };
 
 describe("unitPriceCentsFor", () => {
@@ -130,6 +131,55 @@ describe("computeCartTotals", () => {
     expect(totals.shippingCents).toBe(0);
     expect(totals.discountCents).toBe(2000);
     expect(totals.totalCents).toBe(18000);
+  });
+});
+
+describe("computeCartTotals — spedizione dedicata per i prodotti in importazione", () => {
+  it("charges the flat import fee for a cart made only of import items, however large", () => {
+    const totals = computeCartTotals([{ unitPriceCents: 50000, quantity: 1, isImport: true }], SHIPPING);
+    expect(totals.hasImportShipment).toBe(true);
+    expect(totals.hasNormalShipment).toBe(false);
+    expect(totals.importShippingCents).toBe(SHIPPING.importShippingFeeCents);
+    expect(totals.shippingCents).toBe(SHIPPING.importShippingFeeCents);
+    // Non deve mai diventare gratuita, qualunque sia il totale speso.
+    expect(totals.qualifiesForFreeShipping).toBe(false);
+  });
+
+  it("charges both fees for a mixed cart: standard (or free) + the flat import fee", () => {
+    const totals = computeCartTotals(
+      [
+        { unitPriceCents: 2000, quantity: 1 }, // normale, sotto soglia
+        { unitPriceCents: 5000, quantity: 1, isImport: true },
+      ],
+      SHIPPING
+    );
+    expect(totals.hasImportShipment).toBe(true);
+    expect(totals.hasNormalShipment).toBe(true);
+    expect(totals.shippingCents).toBe(SHIPPING.standardShippingFeeCents + SHIPPING.importShippingFeeCents);
+  });
+
+  it("still grants free shipping on the normal part of a mixed cart above threshold, but keeps the import fee", () => {
+    const totals = computeCartTotals(
+      [
+        { unitPriceCents: 25000, quantity: 1 }, // normale, sopra soglia da solo
+        { unitPriceCents: 5000, quantity: 1, isImport: true },
+      ],
+      SHIPPING
+    );
+    expect(totals.qualifiesForFreeShipping).toBe(true);
+    expect(totals.shippingCents).toBe(SHIPPING.importShippingFeeCents);
+  });
+
+  it("does not let import items count toward the free-shipping threshold of the normal part", () => {
+    const totals = computeCartTotals(
+      [
+        { unitPriceCents: 1000, quantity: 1 }, // normale, ben sotto soglia da solo
+        { unitPriceCents: 50000, quantity: 1, isImport: true }, // in importazione: non conta per la soglia
+      ],
+      SHIPPING
+    );
+    expect(totals.qualifiesForFreeShipping).toBe(false);
+    expect(totals.shippingCents).toBe(SHIPPING.standardShippingFeeCents + SHIPPING.importShippingFeeCents);
   });
 });
 

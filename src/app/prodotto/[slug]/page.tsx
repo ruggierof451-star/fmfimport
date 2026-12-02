@@ -125,15 +125,23 @@ export default async function ProductPage({ params }: { params: Promise<{ slug: 
             shippingDetails: {
               "@type": "OfferShippingDetails",
               shippingDestination: { "@type": "DefinedRegion", addressCountry: "IT" },
-              deliveryTime: {
-                "@type": "ShippingDeliveryTime",
-                handlingTime: { "@type": "QuantitativeValue", minValue: 0, maxValue: 1, unitCode: "DAY" },
-                transitTime: { "@type": "QuantitativeValue", minValue: 1, maxValue: 3, unitCode: "DAY" },
-              },
+              deliveryTime: product.onOrder
+                ? {
+                    "@type": "ShippingDeliveryTime",
+                    handlingTime: { "@type": "QuantitativeValue", minValue: 0, maxValue: 1, unitCode: "DAY" },
+                    transitTime: { "@type": "QuantitativeValue", minValue: 10, maxValue: 12, unitCode: "DAY" },
+                  }
+                : {
+                    "@type": "ShippingDeliveryTime",
+                    handlingTime: { "@type": "QuantitativeValue", minValue: 0, maxValue: 1, unitCode: "DAY" },
+                    transitTime: { "@type": "QuantitativeValue", minValue: 1, maxValue: 3, unitCode: "DAY" },
+                  },
               shippingRate: {
                 "@type": "MonetaryAmount",
                 currency: "EUR",
-                value: ((product.priceCents >= settings.freeShippingThresholdCents ? 0 : settings.standardShippingFeeCents) / 100).toFixed(2),
+                value: product.onOrder
+                  ? (settings.importShippingFeeCents / 100).toFixed(2)
+                  : ((product.priceCents >= settings.freeShippingThresholdCents ? 0 : settings.standardShippingFeeCents) / 100).toFixed(2),
               },
             },
             hasMerchantReturnPolicy: {
@@ -271,7 +279,9 @@ export default async function ProductPage({ params }: { params: Promise<{ slug: 
               <div>
                 <b>Spedizione</b>
                 <span className="muted">
-                  Gratis sopra {formatEuro(settings.freeShippingThresholdCents)} · 1-3 giorni lavorativi
+                  {product.onOrder
+                    ? `${formatEuro(settings.importShippingFeeCents)} · spedizione dedicata ai prodotti in importazione`
+                    : `Gratis sopra ${formatEuro(settings.freeShippingThresholdCents)} · 1-3 giorni lavorativi`}
                 </span>
               </div>
               <div>

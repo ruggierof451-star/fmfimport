@@ -10,6 +10,7 @@ export function AdminPricingForm({ settings }: { settings: PricingSettings }) {
   const [vat, setVat] = useState((settings.invoiceVatRateBps / 100).toString());
   const [freeShip, setFreeShip] = useState((settings.freeShippingThresholdCents / 100).toFixed(2));
   const [shipFee, setShipFee] = useState((settings.standardShippingFeeCents / 100).toFixed(2));
+  const [importShipFee, setImportShipFee] = useState((settings.importShippingFeeCents / 100).toFixed(2));
   const [saving, setSaving] = useState(false);
   const [message, setMessage] = useState("");
 
@@ -20,6 +21,7 @@ export function AdminPricingForm({ settings }: { settings: PricingSettings }) {
       invoiceVatRateBps: Math.round(parseFloat(vat.replace(",", ".")) * 100),
       freeShippingThresholdCents: Math.round(parseFloat(freeShip.replace(",", ".")) * 100),
       standardShippingFeeCents: Math.round(parseFloat(shipFee.replace(",", ".")) * 100),
+      importShippingFeeCents: Math.round(parseFloat(importShipFee.replace(",", ".")) * 100),
     });
     setSaving(false);
     setMessage(result.ok ? "Impostazioni salvate." : result.error ?? "Errore.");
@@ -45,6 +47,10 @@ export function AdminPricingForm({ settings }: { settings: PricingSettings }) {
       <label className="fl">
         Costo spedizione standard (€)
         <input className="in" value={shipFee} onChange={(e) => setShipFee(e.target.value)} />
+      </label>
+      <label className="fl">
+        Costo spedizione prodotti in importazione (€) — su ordinazione, non in magazzino: spedizione a parte, mai gratuita
+        <input className="in" value={importShipFee} onChange={(e) => setImportShipFee(e.target.value)} />
       </label>
       <button className="btn btn-dark" type="submit" disabled={saving} style={{ alignSelf: "flex-start" }}>
         {saving ? "Salvataggio…" : "Salva impostazioni"}

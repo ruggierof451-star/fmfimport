@@ -72,13 +72,20 @@ export function CartDrawer() {
         </div>
         {items.length > 0 && quote ? (
           <div className="df">
-            <ShipBar
-              missing={quote.totals.freeShippingRemainderCents}
-              pct={Math.min(
-                100,
-                (quote.totals.subtotalCents / Math.max(1, quote.totals.subtotalCents + quote.totals.freeShippingRemainderCents)) * 100
-              )}
-            />
+            {quote.totals.hasNormalShipment ? (
+              <ShipBar
+                missing={quote.totals.freeShippingRemainderCents}
+                pct={Math.min(
+                  100,
+                  (quote.totals.subtotalCents / Math.max(1, quote.totals.subtotalCents + quote.totals.freeShippingRemainderCents)) * 100
+                )}
+              />
+            ) : null}
+            {quote.totals.hasImportShipment ? (
+              <div className="muted" style={{ fontSize: 13 }}>
+                I prodotti su ordinazione viaggiano in una spedizione a parte ({formatEuro(quote.totals.importShippingCents)}).
+              </div>
+            ) : null}
             <CouponField />
             <div className="sum" style={{ padding: 0, border: 0 }}>
               <div className="r">

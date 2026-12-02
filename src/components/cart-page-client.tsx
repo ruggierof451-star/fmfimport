@@ -84,10 +84,17 @@ export function CartPageClient() {
         <div className="b">
           {totals ? (
             <div className="sum">
-              <ShipBar
-                missing={totals.freeShippingRemainderCents}
-                pct={Math.min(100, (totals.subtotalCents / Math.max(1, totals.subtotalCents + totals.freeShippingRemainderCents)) * 100)}
-              />
+              {totals.hasNormalShipment ? (
+                <ShipBar
+                  missing={totals.freeShippingRemainderCents}
+                  pct={Math.min(100, (totals.subtotalCents / Math.max(1, totals.subtotalCents + totals.freeShippingRemainderCents)) * 100)}
+                />
+              ) : null}
+              {totals.hasImportShipment ? (
+                <div className="muted" style={{ fontSize: 13 }}>
+                  I prodotti su ordinazione viaggiano in una spedizione a parte ({formatEuro(totals.importShippingCents)}).
+                </div>
+              ) : null}
               <div className="r">
                 <span>Prodotti ({count})</span>
                 <span>{formatEuro(totals.subtotalCents)}</span>

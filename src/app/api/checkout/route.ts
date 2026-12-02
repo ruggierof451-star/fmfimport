@@ -159,6 +159,7 @@ export async function POST(req: Request) {
     validLines.map(({ product, variant, quantity, packaging }) => ({
       unitPriceCents: lineUnitPriceCents(product, variant, isReseller, packaging, quantity),
       quantity,
+      isImport: product.onOrder,
     })),
     shippingRules,
     discount.ok ? discount.percentOffBps : 0

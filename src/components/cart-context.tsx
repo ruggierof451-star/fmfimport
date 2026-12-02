@@ -46,6 +46,9 @@ export interface Quote {
     totalCents: number;
     freeShippingRemainderCents: number;
     qualifiesForFreeShipping: boolean;
+    hasImportShipment: boolean;
+    importShippingCents: number;
+    hasNormalShipment: boolean;
   };
   removed: { productId: string; variantId?: string; reason: string }[];
   adjusted: { productId: string; variantId?: string; requestedQty: number; availableQty: number }[];

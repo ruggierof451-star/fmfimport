@@ -93,11 +93,18 @@ export function hasSellablePrice(
 export interface ShippingRules {
   freeShippingThresholdCents: number;
   standardShippingFeeCents: number;
+  /** Spedizione fissa per i prodotti su ordinazione (importazione, non in magazzino):
+   * viaggiano separati dal resto, come una spedizione a parte, e non beneficiano mai
+   * della soglia di spedizione gratuita. */
+  importShippingFeeCents: number;
 }
 
 export interface CartLineInput {
   unitPriceCents: number;
   quantity: number;
+  /** true per i prodotti "su ordinazione" (Product.onOrder): spediscono a parte, a
+   * tariffa fissa, indipendentemente dal subtotale dell'ordine. */
+  isImport?: boolean;
 }
 
 export interface CartLineResult {
@@ -113,6 +120,16 @@ export interface CartTotals {
   totalCents: number;
   freeShippingRemainderCents: number;
   qualifiesForFreeShipping: boolean;
+  /** true se nel carrello c'è almeno un prodotto su ordinazione (importazione): la
+   * spedizione include la quota fissa dedicata, mostrata separatamente se utile. */
+  hasImportShipment: boolean;
+  importShippingCents: number;
+  /** true se nel carrello c'è almeno un prodotto "normale" (in magazzino): solo questa
+   * parte avanza verso la soglia di spedizione gratuita, quindi la UI mostra la barra di
+   * progresso solo quando questo è vero (un carrello di soli prodotti in importazione non
+   * la raggiungerà mai, qualunque sia il totale speso).
+   */
+  hasNormalShipment: boolean;
 }
 
 /**
@@ -122,7 +139,9 @@ export interface CartTotals {
  *
  * discountPercentOffBps: sconto percentuale sul subtotale (es. 500 = 5,00%), 0 se nessun
  * codice sconto valido è applicato. La soglia di spedizione gratuita si valuta sul
- * subtotale PRIMA dello sconto.
+ * subtotale PRIMA dello sconto, e SOLO sulla parte di carrello non in importazione: i
+ * prodotti su ordinazione viaggiano in una spedizione a parte, a tariffa fissa, che non
+ * sparisce mai sopra soglia.
  */
 export function computeCartTotals(lines: CartLineInput[], shipping: ShippingRules, discountPercentOffBps = 0): CartTotals {
   const lineResults: CartLineResult[] = lines.map(({ unitPriceCents, quantity }) => ({
@@ -132,9 +151,17 @@ export function computeCartTotals(lines: CartLineInput[], shipping: ShippingRule
 
   const subtotalCents = lineResults.reduce((sum, l) => sum + l.lineTotalCents, 0);
   const discountCents = Math.round((subtotalCents * discountPercentOffBps) / 10000);
-  const hasItems = lines.length > 0;
-  const qualifiesForFreeShipping = subtotalCents >= shipping.freeShippingThresholdCents;
-  const shippingCents = !hasItems ? 0 : qualifiesForFreeShipping ? 0 : shipping.standardShippingFeeCents;
+
+  const normalLines = lines.filter((l) => !l.isImport);
+  const importLines = lines.filter((l) => l.isImport);
+  const normalSubtotalCents = normalLines.reduce((sum, l) => sum + l.unitPriceCents * l.quantity, 0);
+  const hasNormalShipment = normalLines.length > 0;
+  const hasImportShipment = importLines.length > 0;
+
+  const qualifiesForFreeShipping = hasNormalShipment && normalSubtotalCents >= shipping.freeShippingThresholdCents;
+  const normalShippingCents = !hasNormalShipment ? 0 : qualifiesForFreeShipping ? 0 : shipping.standardShippingFeeCents;
+  const importShippingCents = hasImportShipment ? shipping.importShippingFeeCents : 0;
+  const shippingCents = normalShippingCents + importShippingCents;
 
   return {
     lines: lineResults,
@@ -142,8 +169,11 @@ export function computeCartTotals(lines: CartLineInput[], shipping: ShippingRule
     discountCents,
     shippingCents,
     totalCents: subtotalCents - discountCents + shippingCents,
-    freeShippingRemainderCents: Math.max(0, shipping.freeShippingThresholdCents - subtotalCents),
+    freeShippingRemainderCents: Math.max(0, shipping.freeShippingThresholdCents - normalSubtotalCents),
     qualifiesForFreeShipping,
+    hasImportShipment,
+    importShippingCents,
+    hasNormalShipment,
   };
 }
 
