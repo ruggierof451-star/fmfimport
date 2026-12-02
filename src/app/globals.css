@@ -28,7 +28,13 @@ h1,h2,h3{font-family:var(--f-display);font-weight:500;text-wrap:balance;margin:0
 
 /* Header */
 .topbar{background:#000;color:#fff;font-size:13px}
-.topbar .wrap{display:flex;flex-wrap:wrap;gap:4px 28px;justify-content:center;padding-block:8px}
+.topbar .wrap{display:flex;flex-wrap:nowrap;gap:4px 28px;justify-content:center;padding-block:8px;overflow:hidden}
+.topbar-short{display:none}
+@media(max-width:600px){
+  .topbar .wrap{padding-block:6px;font-size:12px}
+  .topbar-long{display:none}
+  .topbar-short{display:inline}
+}
 .topbar b{color:#fff;font-weight:600}
 /* Topbar natalizia: sfondo verde-rosso sobrio e piccoli fiocchi ai lati del testo. */
 .topbar.xmas{background:linear-gradient(90deg,#7b1113,#9c1b1e 35%,#14532d 65%,#0f3d22)}
