@@ -32,16 +32,24 @@ const bodySchema = z.object({
       })
     )
     .min(1),
-  contact: z.object({ email: z.string().email(), phone: z.string().min(5) }),
-  shipping: z.object({
-    firstName: z.string().min(1),
-    lastName: z.string().min(1),
-    street: z.string().min(3),
-    postalCode: z.string().min(3),
-    city: z.string().min(1),
-    province: z.string().min(1),
-    country: z.string().default("IT"),
-  }),
+  contact: z.object({ email: z.string().email(), phone: z.string().min(5).max(16) }),
+  // Lunghezze allineate ai limiti del corriere (BRT) sui campi dell'etichetta di
+  // spedizione: un indirizzo che li supera farebbe fallire la generazione dell'etichetta
+  // a ordine già pagato, quindi si rifiuta prima, al checkout.
+  shipping: z
+    .object({
+      firstName: z.string().min(1).max(34),
+      lastName: z.string().min(1).max(34),
+      street: z.string().min(3).max(35),
+      postalCode: z.string().regex(/^\d{5}$/, "CAP non valido (5 cifre)."),
+      city: z.string().min(1).max(35),
+      province: z.string().length(2, "Seleziona la provincia dall'elenco."),
+      country: z.string().default("IT"),
+    })
+    .refine((s) => `${s.firstName} ${s.lastName}`.trim().length <= 35, {
+      message: "Nome e cognome insieme non possono superare 35 caratteri.",
+      path: ["lastName"],
+    }),
   invoice: z
     .object({
       requested: z.boolean(),
