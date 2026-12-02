@@ -14,9 +14,11 @@ export async function getPricingSettings() {
 export function toShippingRules(settings: {
   freeShippingThresholdCents: number;
   standardShippingFeeCents: number;
+  importShippingFeeCents: number;
 }): ShippingRules {
   return {
     freeShippingThresholdCents: settings.freeShippingThresholdCents,
     standardShippingFeeCents: settings.standardShippingFeeCents,
+    importShippingFeeCents: settings.importShippingFeeCents,
   };
 }

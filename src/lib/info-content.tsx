@@ -14,9 +14,10 @@ export interface InfoPage {
 export function buildInfoPages(opts: {
   freeShip: string;
   shipFee: string;
+  importShipFee: string;
   invoiceVatRate: string;
 }): InfoPage[] {
-  const { freeShip, shipFee, invoiceVatRate } = opts;
+  const { freeShip, shipFee, importShipFee, invoiceVatRate } = opts;
   return [
     {
       slug: "spedizioni",
@@ -27,11 +28,18 @@ export function buildInfoPages(opts: {
           <p>
             Spedizione <b>gratuita</b> per ordini da {freeShip} in su. Sotto soglia: {shipFee}.
           </p>
+          <p>
+            I prodotti <b>su ordinazione</b> (in importazione, non in magazzino) viaggiano in una spedizione a
+            parte, a tariffa fissa di {importShipFee}, indipendente dal totale dell&apos;ordine e non soggetta
+            alla soglia di spedizione gratuita. Se un ordine contiene anche prodotti disponibili subito, questi
+            seguono le regole normali e il costo si somma a quello della spedizione in importazione.
+          </p>
           <h3>Tempi</h3>
           <p>
             I prodotti disponibili vengono preparati e affidati al corriere entro 1-3 giorni lavorativi dalla
             conferma del pagamento. Se paghi con carta la conferma è immediata; con bonifico i tempi partono da
-            quando il bonifico risulta accreditato.
+            quando il bonifico risulta accreditato. I prodotti su ordinazione richiedono invece circa 10-12
+            giorni lavorativi, essendo importati.
           </p>
           <h3>Preordini</h3>
           <p>

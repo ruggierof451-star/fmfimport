@@ -10,6 +10,7 @@ export async function InfoPageLayout({ slug }: { slug: string }) {
   const pages = buildInfoPages({
     freeShip: formatEuro(settings.freeShippingThresholdCents),
     shipFee: formatEuro(settings.standardShippingFeeCents),
+    importShipFee: formatEuro(settings.importShippingFeeCents),
     invoiceVatRate: (settings.invoiceVatRateBps / 100).toLocaleString("it-IT"),
   });
   const page = pages.find((p) => p.slug === slug)!;

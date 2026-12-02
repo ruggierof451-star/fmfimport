@@ -97,6 +97,7 @@ export async function POST(req: Request) {
     lines.map(({ product, variant, quantity, packaging }) => ({
       unitPriceCents: lineUnitPriceCents(product, variant, isReseller, packaging, quantity),
       quantity,
+      isImport: product.onOrder,
     })),
     shipping,
     discount.ok ? discount.percentOffBps : 0
@@ -117,6 +118,7 @@ export async function POST(req: Request) {
       unitPriceCents: totals.lines[i].unitPriceCents,
       isResellerPrice: !variant && isReseller && (product.resellerPriceCents != null || product.resellerTiers.length > 0),
       lineTotalCents: totals.lines[i].lineTotalCents,
+      isImport: product.onOrder,
     }))
   );
 
