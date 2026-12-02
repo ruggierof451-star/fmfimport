@@ -8,7 +8,7 @@ import { findVariant, lineHasSellablePrice, lineIsOutOfStock, lineMaxQty, lineUn
 import { cutoutUrlIfReady } from "@/lib/image-cutout";
 import { displayImageUrl } from "@/lib/blob-image";
 import { getSession, getCurrentUser } from "@/lib/auth";
-import { validateDiscountCode } from "@/lib/discounts";
+import { validateDiscountCode, type DiscountValidation } from "@/lib/discounts";
 
 /**
  * Unica fonte di verità per i prezzi del carrello. Il client manda solo {productId, quantity}
@@ -37,21 +37,23 @@ export async function POST(req: Request) {
   }
 
   const { items, couponCode } = parsed.data;
-  const settings = await getPricingSettings();
-  const shipping = toShippingRules(settings);
-  const session = await getSession();
   // Come al checkout: il ruolo nel cookie può essere superato (rivenditore appena
   // revocato), quindi per il prezzo si rilegge il ruolo vero dal database.
-  const currentUser = session ? await getCurrentUser() : null;
+  // Tutto in parallelo: il carrello deve rispondere in un colpo solo.
+  const [settings, session, products] = await Promise.all([
+    getPricingSettings(),
+    getSession(),
+    prisma.product.findMany({
+      where: { id: { in: items.map((i) => i.productId) } },
+      include: { variants: true, resellerTiers: true },
+    }),
+  ]);
+  const shipping = toShippingRules(settings);
+  const [currentUser, discount] = await Promise.all([
+    session ? getCurrentUser() : null,
+    couponCode ? validateDiscountCode(couponCode, { userId: session?.userId, email: session?.email }) : ({ ok: false } as DiscountValidation),
+  ]);
   const isReseller = currentUser?.role === "RESELLER";
-  const discount = couponCode
-    ? await validateDiscountCode(couponCode, { userId: session?.userId, email: session?.email })
-    : { ok: false as const };
-
-  const products = await prisma.product.findMany({
-    where: { id: { in: items.map((i) => i.productId) } },
-    include: { variants: true, resellerTiers: true },
-  });
   const byId = new Map(products.map((p) => [p.id, p]));
 
   // variantId nelle risposte: indica quale riga del carrello toccare (assente = prodotto

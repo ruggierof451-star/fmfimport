@@ -299,7 +299,7 @@ export function AdminNewProductForm({ existingTypes = [] }: { existingTypes?: st
       </label>
       {isPreorder ? (
         <label className="fl">
-          Data di uscita (mostrata al cliente, es. "Marzo 2026" o "15/03/2026")
+          Data di uscita (mostrata al cliente, es. &quot;Marzo 2026&quot; o &quot;15/03/2026&quot;)
           <input className="in" value={preorderReleaseInfo} onChange={(e) => setPreorderReleaseInfo(e.target.value)} placeholder="Es. Marzo 2026" />
         </label>
       ) : null}

@@ -1,3 +1,4 @@
+import Link from "next/link";
 import { prisma } from "@/lib/prisma";
 import { requireAdmin } from "@/lib/auth";
 import { AdminNewAdminForm } from "@/components/admin-new-admin-form";
@@ -54,7 +55,7 @@ export default async function AdminUsersPage() {
       <h2 style={{ fontSize: 18, fontWeight: 600 }}>Rivenditori</h2>
       <p className="muted" style={{ margin: 0, maxWidth: 680 }}>
         Account con accesso al listino rivenditore (vedi le richieste approvate in{" "}
-        <a href="/admin/rivenditori">Rivenditori</a>). Il cliente deve avere già un account registrato sul sito.
+        <Link href="/admin/rivenditori">Rivenditori</Link>). Il cliente deve avere già un account registrato sul sito.
       </p>
 
       <div className="admin-card" style={{ padding: 0, overflowX: "auto" }}>

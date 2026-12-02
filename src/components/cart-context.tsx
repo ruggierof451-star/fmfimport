@@ -184,7 +184,7 @@ export function CartProvider({ children }: { children: React.ReactNode }) {
         })
         .catch(() => {})
         .finally(() => !cancelled && setQuoteLoading(false));
-    }, 150);
+    }, 40);
     return () => {
       cancelled = true;
       clearTimeout(t);
@@ -256,6 +256,23 @@ export function CartProvider({ children }: { children: React.ReactNode }) {
   };
 
   return <CartContext.Provider value={value}>{children}</CartContext.Provider>;
+}
+
+/** Righe del carrello pronte da mostrare: quantità e totale riga seguono SUBITO i clic (la quota del server
+ * arriva dopo); un articolo appena aggiunto, non ancora quotato, ha line = null. */
+export function useCartRows(): { key: string; line: QuoteLine | null }[] {
+  const { items, quote } = useCart();
+  return useMemo(
+    () =>
+      items.map((item) => {
+        const key = `${item.productId}-${item.variantId ?? ""}-${item.packaging ?? "SEALED"}`;
+        const q = quote?.lines.find(
+          (l) => l.productId === item.productId && (l.variantId ?? "") === (item.variantId ?? "") && samePackaging(l.packaging, item.packaging)
+        );
+        return { key, line: q ? { ...q, quantity: item.quantity, lineTotalCents: q.unitPriceCents * item.quantity } : null };
+      }),
+    [items, quote]
+  );
 }
 
 export function useCart() {
