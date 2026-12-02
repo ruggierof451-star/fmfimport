@@ -14,10 +14,9 @@ export interface InfoPage {
 export function buildInfoPages(opts: {
   freeShip: string;
   shipFee: string;
-  importShipFee: string;
   invoiceVatRate: string;
 }): InfoPage[] {
-  const { freeShip, shipFee, importShipFee, invoiceVatRate } = opts;
+  const { freeShip, shipFee, invoiceVatRate } = opts;
   return [
     {
       slug: "spedizioni",
@@ -27,12 +26,6 @@ export function buildInfoPages(opts: {
           <h3>Costi</h3>
           <p>
             Spedizione <b>gratuita</b> per ordini da {freeShip} in su. Sotto soglia: {shipFee}.
-          </p>
-          <p>
-            I prodotti <b>su ordinazione</b> (in importazione, non in magazzino) viaggiano in una spedizione a
-            parte, a tariffa fissa di {importShipFee}, indipendente dal totale dell&apos;ordine e non soggetta
-            alla soglia di spedizione gratuita. Se un ordine contiene anche prodotti disponibili subito, questi
-            seguono le regole normali e il costo si somma a quello della spedizione in importazione.
           </p>
           <h3>Tempi</h3>
           <p>

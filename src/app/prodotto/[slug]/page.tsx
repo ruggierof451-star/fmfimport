@@ -139,9 +139,7 @@ export default async function ProductPage({ params }: { params: Promise<{ slug: 
               shippingRate: {
                 "@type": "MonetaryAmount",
                 currency: "EUR",
-                value: product.onOrder
-                  ? (settings.importShippingFeeCents / 100).toFixed(2)
-                  : ((product.priceCents >= settings.freeShippingThresholdCents ? 0 : settings.standardShippingFeeCents) / 100).toFixed(2),
+                value: ((product.priceCents >= settings.freeShippingThresholdCents ? 0 : settings.standardShippingFeeCents) / 100).toFixed(2),
               },
             },
             hasMerchantReturnPolicy: {
@@ -280,7 +278,7 @@ export default async function ProductPage({ params }: { params: Promise<{ slug: 
                 <b>Spedizione</b>
                 <span className="muted">
                   {product.onOrder
-                    ? `${formatEuro(settings.importShippingFeeCents)} · spedizione dedicata ai prodotti in importazione`
+                    ? `Gratis sopra ${formatEuro(settings.freeShippingThresholdCents)} · importazione, circa 10-12 giorni lavorativi`
                     : `Gratis sopra ${formatEuro(settings.freeShippingThresholdCents)} · 1-3 giorni lavorativi`}
                 </span>
               </div>
