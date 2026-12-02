@@ -94,8 +94,8 @@ export interface ShippingRules {
   freeShippingThresholdCents: number;
   standardShippingFeeCents: number;
   /** Spedizione fissa per i prodotti su ordinazione (importazione, non in magazzino):
-   * viaggiano separati dal resto, come una spedizione a parte, e non beneficiano mai
-   * della soglia di spedizione gratuita. */
+   * viaggiano separati dal resto, come una spedizione a parte. Sopra i 30 000 ct (€300)
+   * di soli prodotti import la spedizione import diventa gratuita. */
   importShippingFeeCents: number;
 }
 
@@ -124,6 +124,8 @@ export interface CartTotals {
    * spedizione include la quota fissa dedicata, mostrata separatamente se utile. */
   hasImportShipment: boolean;
   importShippingCents: number;
+  /** true se la spedizione import è gratuita (subtotale prodotti su ordinazione ≥ €300). */
+  importShippingFree: boolean;
   /** true se nel carrello c'è almeno un prodotto "normale" (in magazzino): solo questa
    * parte avanza verso la soglia di spedizione gratuita, quindi la UI mostra la barra di
    * progresso solo quando questo è vero (un carrello di soli prodotti in importazione non
@@ -157,10 +159,13 @@ export function computeCartTotals(lines: CartLineInput[], shipping: ShippingRule
   const normalSubtotalCents = normalLines.reduce((sum, l) => sum + l.unitPriceCents * l.quantity, 0);
   const hasNormalShipment = normalLines.length > 0;
   const hasImportShipment = importLines.length > 0;
+  const importSubtotalCents = importLines.reduce((sum, l) => sum + l.unitPriceCents * l.quantity, 0);
 
   const qualifiesForFreeShipping = hasNormalShipment && normalSubtotalCents >= shipping.freeShippingThresholdCents;
   const normalShippingCents = !hasNormalShipment ? 0 : qualifiesForFreeShipping ? 0 : shipping.standardShippingFeeCents;
-  const importShippingCents = hasImportShipment ? shipping.importShippingFeeCents : 0;
+  // Spedizione import gratuita sopra €300 di soli prodotti su ordinazione.
+  const importShippingFree = importSubtotalCents >= 30000;
+  const importShippingCents = !hasImportShipment ? 0 : importShippingFree ? 0 : shipping.importShippingFeeCents;
   const shippingCents = normalShippingCents + importShippingCents;
 
   return {
@@ -173,6 +178,7 @@ export function computeCartTotals(lines: CartLineInput[], shipping: ShippingRule
     qualifiesForFreeShipping,
     hasImportShipment,
     importShippingCents,
+    importShippingFree,
     hasNormalShipment,
   };
 }

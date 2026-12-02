@@ -37,11 +37,18 @@ h1,h2,h3{font-family:var(--f-display);font-weight:500;text-wrap:balance;margin:0
 /* Nevicata natalizia: fiocchi che cadono dall'alto. Solo CSS, non riceve i clic. */
 .snow{position:fixed;inset:0;pointer-events:none;overflow:hidden;z-index:40}
 .snow .flake{position:absolute;top:-24px;color:#fff;line-height:1;will-change:transform;animation-name:snowfall;animation-timing-function:linear;animation-iteration-count:infinite;text-shadow:0 1px 2px rgba(0,0,0,.15)}
+/* Su mobile la neve è più leggera: opacità dimezzata e fiocchi più sottili */
+@media(max-width:768px){.snow .flake{opacity:.35!important;filter:blur(.3px)}}
 @keyframes snowfall{
   0%{transform:translate3d(0,-10px,0) rotate(0deg)}
   100%{transform:translate3d(14px,102vh,0) rotate(220deg)}
 }
 @media (prefers-reduced-motion:reduce){.snow{display:none}}
+/* Stelle/bagliori natalizi in background sul sito (non admin) */
+@keyframes xmas-twinkle{0%,100%{opacity:.18;transform:scale(1)}50%{opacity:.55;transform:scale(1.4)}}
+.xmas-star{position:fixed;pointer-events:none;z-index:35;font-size:9px;color:#ffd700;animation:xmas-twinkle 2.8s ease-in-out infinite}
+/* Bordo festivo sottile sul topbar natalizio */
+.topbar.xmas{box-shadow:0 2px 0 0 rgba(255,215,0,.18)}
 header.site{background:#fff;color:var(--ink);border-bottom:1px solid var(--line)}
 .hrow{display:flex;align-items:center;gap:16px;padding-block:14px;flex-wrap:wrap}
 .logo{flex:none;display:inline-flex;align-items:baseline;gap:10px;padding:0;background:none;text-decoration:none;line-height:1}
