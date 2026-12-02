@@ -1,5 +1,6 @@
 import { prisma } from "@/lib/prisma";
 import type { Order, OrderItem } from "@/generated/prisma";
+import { provinceAbbreviation } from "@/lib/italian-provinces";
 
 /**
  * Integrazione con le API REST BRT (corriere) per la generazione delle etichette di
@@ -133,7 +134,7 @@ export async function createBrtShipment(order: OrderWithItems): Promise<BrtLabel
       consigneeAddress: order.shipStreet,
       consigneeZIPCode: order.shipPostal,
       consigneeCity: order.shipCity,
-      consigneeProvinceAbbreviation: order.shipProvince,
+      consigneeProvinceAbbreviation: provinceAbbreviation(order.shipProvince),
       consigneeCountryAbbreviationISOAlpha2: order.shipCountry || "IT",
       consigneeContactName: order.shipName,
       consigneeTelephone: order.shipPhone || "",
