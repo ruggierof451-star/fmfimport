@@ -438,6 +438,15 @@ model Order {
   /// Peso (kg) dichiarato a BRT al momento della creazione: usato nel foglio di fine
   /// giornata, così riflette quanto comunicato a BRT anche se i pesi prodotto cambiano dopo.
   brtWeightKg          Float?
+  /// Intervallo di numeri di collo assegnato da BRT (createResponse.parcelNumberFrom/To):
+  /// colonna "Segnacolli Dal/Al" nel borderò di fine giornata.
+  brtParcelNumberFrom  String?
+  brtParcelNumberTo    String?
+  /// Tipo servizio restituito da BRT (es. "C"): colonna "Tipo Servizio" nel borderò.
+  brtServiceTypeCode   String?
+  /// Codice tariffa usato in questa spedizione (quello home o quello PUDO): colonna
+  /// "Cod.Tar." nel borderò.
+  brtPricingConditionCode String?
 
   /// Punto di ritiro BRT (PUDO/locker) scelto al checkout invece della consegna a domicilio.
   /// Quando valorizzato, l'indirizzo di spedizione (shipStreet/shipCity/...) è quello del

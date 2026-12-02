@@ -138,6 +138,10 @@ export interface BrtLabelResult {
   numericRef: number;
   alphanumericRef: string;
   weightKg: number;
+  parcelNumberFrom: string | null;
+  parcelNumberTo: string | null;
+  serviceTypeCode: string | null;
+  pricingConditionCode: string | null;
 }
 
 /**
@@ -170,6 +174,10 @@ export async function createBrtShipment(order: OrderWithItems): Promise<BrtLabel
   if (order.pudoId && !customerEmail) {
     throw new BrtError("Spedizione a un punto di ritiro ma senza email del cliente: impossibile attivare gli alert richiesti da BRT.");
   }
+  // Il codice tariffa PUDO (per voi "311", solo sull'account di produzione: sul test dà
+  // errore perché non assegnato lì) va impostato con BRT_PUDO_PRICING_CODE, mai dato per
+  // scontato — altrimenti ogni spedizione a un punto di ritiro fallirebbe sui test.
+  const pricingConditionCode = order.pudoId ? process.env.BRT_PUDO_PRICING_CODE || null : cfg.pricingConditionCode || null;
 
   const body = {
     account: { userID: cfg.userId, password: cfg.password },
@@ -189,15 +197,8 @@ export async function createBrtShipment(order: OrderWithItems): Promise<BrtLabel
       consigneeEMail: truncate(customerEmail || "", 70),
       consigneeMobilePhoneNumber: "",
       isAlertRequired: order.pudoId ? "1" : customerEmail ? "1" : "0",
-      // Il codice tariffa PUDO (per voi "311", solo sull'account di produzione: sul test
-      // dà errore perché non assegnato lì) va impostato con BRT_PUDO_PRICING_CODE, mai
-      // dato per scontato — altrimenti ogni spedizione a un punto di ritiro fallirebbe sui
-      // test.
-      ...(order.pudoId
-        ? { pudoId: order.pudoId, brtServiceCode: "B11", ...(process.env.BRT_PUDO_PRICING_CODE ? { pricingConditionCode: process.env.BRT_PUDO_PRICING_CODE } : {}) }
-        : cfg.pricingConditionCode
-        ? { pricingConditionCode: cfg.pricingConditionCode }
-        : {}),
+      ...(order.pudoId ? { pudoId: order.pudoId, brtServiceCode: "B11" } : {}),
+      ...(pricingConditionCode ? { pricingConditionCode } : {}),
       serviceType: "",
       numericSenderReference: numericRef,
       alphanumericSenderReference: alphanumericRef,
@@ -220,6 +221,9 @@ export async function createBrtShipment(order: OrderWithItems): Promise<BrtLabel
     createResponse?: {
       executionMessage?: BrtExecutionMessage;
       labels?: { label?: BrtLabel[] } | BrtLabel[];
+      parcelNumberFrom?: string;
+      parcelNumberTo?: string;
+      serviceType?: string;
     };
   }>("/rest/v1/shipments/shipment", "POST", body);
 
@@ -238,6 +242,10 @@ export async function createBrtShipment(order: OrderWithItems): Promise<BrtLabel
     numericRef,
     alphanumericRef,
     weightKg: weightKG,
+    parcelNumberFrom: createResponse?.parcelNumberFrom || null,
+    parcelNumberTo: createResponse?.parcelNumberTo || null,
+    serviceTypeCode: createResponse?.serviceType || null,
+    pricingConditionCode,
   };
 }
 

@@ -7,18 +7,15 @@ export const metadata = { title: "Admin · Borderò BRT" };
 
 /**
  * Foglio di fine giornata per il ritiro BRT: l'elenco delle spedizioni create quel giorno,
- * da consegnare al corriere insieme ai colli come prova di presa in carico. BRT non manda
- * un formato ufficiale per questo foglio (è un obbligo a carico del cliente, non un
- * servizio API): questo è un riepilogo ragionevole con i dati che servono di solito
- * (numero ordine, collo, peso, destinatario); se BRT vi ha dato un fac-simile specifico,
- * fatecelo avere così lo adattiamo esattamente a quello.
+ * da consegnare al corriere insieme ai colli come prova di presa in carico. Impaginato come
+ * il fac-simile del borderò ricevuto da BRT via email (stessa testata e stesse colonne):
+ * destinatario, indirizzo, riferimenti, colli/peso, segnacolli (intervallo numeri collo).
  */
 function dayRange(dateStr: string | undefined): { from: Date; to: Date; label: string } {
   const base = dateStr && /^\d{4}-\d{2}-\d{2}$/.test(dateStr) ? new Date(`${dateStr}T00:00:00`) : new Date();
   const from = new Date(base.getFullYear(), base.getMonth(), base.getDate(), 0, 0, 0, 0);
   const to = new Date(base.getFullYear(), base.getMonth(), base.getDate(), 23, 59, 59, 999);
-  const label = from.toLocaleDateString("it-IT", { weekday: "long", day: "numeric", month: "long", year: "numeric" });
-  return { from, to, label };
+  return { from, to, label: from.toLocaleDateString("it-IT") };
 }
 
 function isoDate(d: Date): string {
@@ -33,6 +30,7 @@ export default async function AdminBorderoPage({ searchParams }: { searchParams:
   prevDay.setDate(prevDay.getDate() - 1);
   const nextDay = new Date(from);
   nextDay.setDate(nextDay.getDate() + 1);
+  const printedAt = new Date().toLocaleString("it-IT", { dateStyle: "short", timeStyle: "short" });
 
   const orders = await prisma.order.findMany({
     where: { brtParcelId: { not: null }, brtCreatedAt: { gte: from, lte: to } },
@@ -40,6 +38,7 @@ export default async function AdminBorderoPage({ searchParams }: { searchParams:
   });
   const totalWeight = orders.reduce((sum, o) => sum + (o.brtWeightKg ?? 0), 0);
   const totalParcels = orders.length;
+  const senderCode = process.env.BRT_SENDER_CUSTOMER_CODE || process.env.BRT_USER_ID || "—";
 
   return (
     <div style={{ display: "flex", flexDirection: "column", gap: 20 }}>
@@ -60,59 +59,74 @@ export default async function AdminBorderoPage({ searchParams }: { searchParams:
         </Link>
       </div>
 
-      <div style={{ display: "flex", flexDirection: "column", gap: 4 }}>
-        <h1 style={{ fontSize: 24, fontWeight: 600 }}>Borderò BRT</h1>
-        <span className="muted" style={{ textTransform: "capitalize" }}>
-          {label} · {totalParcels} collo/i · {totalWeight.toFixed(1)} kg totali
+      <div style={{ display: "flex", justifyContent: "space-between", flexWrap: "wrap", gap: 12, fontSize: 14 }}>
+        <b style={{ fontSize: 20 }}>Borderò BRT</b>
+        <span>
+          <b>Del</b> {label}
+        </span>
+        <span>
+          <b>Data Stampa</b> {printedAt}
         </span>
       </div>
 
       <div className="admin-card" style={{ padding: 0, overflowX: "auto" }}>
-        <table className="admin">
+        <table className="admin" style={{ fontSize: 13 }}>
           <thead>
             <tr>
-              <th>Ordine</th>
-              <th>Collo (barcode BRT)</th>
-              <th>Tracking</th>
               <th>Destinatario</th>
+              <th>Indirizzo</th>
+              <th>CAP Località</th>
+              <th>Rif. Numerico</th>
+              <th>LNA / Riferimento</th>
+              <th>Cod.Tar.</th>
+              <th>Tipo Servizio</th>
+              <th>Colli</th>
               <th>Peso</th>
-              <th>Stato</th>
+              <th>Segnacolli Dal</th>
+              <th>Segnacolli Al</th>
             </tr>
           </thead>
           <tbody>
             {orders.map((o) => (
               <tr key={o.id}>
-                <td className="mono">{o.orderNumber}</td>
-                <td className="mono">{o.brtParcelId}</td>
-                <td className="mono">{o.trackingNumber}</td>
+                <td>{o.pudoName ? `${o.shipName} (ritiro: ${o.pudoName})` : o.shipName}</td>
+                <td>{o.shipStreet}</td>
                 <td>
-                  {o.shipName}
-                  {o.pudoName ? ` — ritiro: ${o.pudoName}` : ` — ${o.shipCity} (${o.shipProvince})`}
+                  {o.shipPostal} {o.shipCity} ({o.shipProvince})
                 </td>
-                <td>{o.brtWeightKg != null ? `${o.brtWeightKg.toFixed(1)} kg` : "—"}</td>
-                <td>{o.brtConfirmedAt ? "Confermata" : "Da confermare"}</td>
+                <td className="mono">{o.brtNumericRef ?? "—"}</td>
+                <td className="mono">{o.brtAlphanumericRef ?? "—"}</td>
+                <td className="mono">{o.brtPricingConditionCode ?? "000"}</td>
+                <td className="mono">{o.brtServiceTypeCode ?? "—"}</td>
+                <td>1</td>
+                <td>{o.brtWeightKg != null ? o.brtWeightKg.toFixed(1) : "—"}</td>
+                <td className="mono">{o.brtParcelNumberFrom ?? "—"}</td>
+                <td className="mono">{o.brtParcelNumberTo ?? "—"}</td>
               </tr>
             ))}
             {orders.length === 0 ? (
               <tr>
-                <td colSpan={6} className="muted">
+                <td colSpan={11} className="muted">
                   Nessuna etichetta BRT generata in questo giorno.
                 </td>
               </tr>
             ) : null}
           </tbody>
+          {orders.length ? (
+            <tfoot>
+              <tr style={{ fontWeight: 700 }}>
+                <td colSpan={7}>Totali</td>
+                <td>{totalParcels}</td>
+                <td>{totalWeight.toFixed(1)}</td>
+                <td colSpan={2}>Spedizioni: {totalParcels}</td>
+              </tr>
+            </tfoot>
+          ) : null}
         </table>
       </div>
 
-      <div style={{ display: "flex", justifyContent: "space-between", fontSize: 14, fontWeight: 600, padding: "0 4px" }}>
-        <span>Totale colli: {totalParcels}</span>
-        <span>Peso totale: {totalWeight.toFixed(1)} kg</span>
-      </div>
-
-      <div className="no-print alert info">
-        BRT non fornisce un modulo API per questo foglio: è un riepilogo delle spedizioni create
-        in giornata, da firmare e consegnare al corriere al ritiro. Se BRT vi ha dato un
-        fac-simile specifico da rispettare, mandatecelo e lo adattiamo esattamente a quel formato.
+      <div style={{ fontSize: 13 }}>
+        <b>Mittente</b> — codice cliente {senderCode}, FMF Cards S.R.L.S.
       </div>
     </div>
   );
