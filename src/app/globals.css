@@ -28,7 +28,13 @@ h1,h2,h3{font-family:var(--f-display);font-weight:500;text-wrap:balance;margin:0
 
 /* Header */
 .topbar{background:#000;color:#fff;font-size:13px}
-.topbar .wrap{display:flex;flex-wrap:wrap;gap:4px 28px;justify-content:center;padding-block:8px}
+.topbar .wrap{display:flex;flex-wrap:nowrap;gap:4px 28px;justify-content:center;padding-block:8px;overflow:hidden}
+.topbar-short{display:none}
+@media(max-width:600px){
+  .topbar .wrap{padding-block:6px;font-size:12px}
+  .topbar-long{display:none}
+  .topbar-short{display:inline}
+}
 .topbar b{color:#fff;font-weight:600}
 /* Topbar natalizia: sfondo verde-rosso sobrio e piccoli fiocchi ai lati del testo. */
 .topbar.xmas{background:linear-gradient(90deg,#7b1113,#9c1b1e 35%,#14532d 65%,#0f3d22)}
@@ -44,9 +50,6 @@ h1,h2,h3{font-family:var(--f-display);font-weight:500;text-wrap:balance;margin:0
   100%{transform:translate3d(14px,102vh,0) rotate(220deg)}
 }
 @media (prefers-reduced-motion:reduce){.snow{display:none}}
-/* Stelle/bagliori natalizi in background sul sito (non admin) */
-@keyframes xmas-twinkle{0%,100%{opacity:.18;transform:scale(1)}50%{opacity:.55;transform:scale(1.4)}}
-.xmas-star{position:fixed;pointer-events:none;z-index:35;font-size:9px;color:#ffd700;animation:xmas-twinkle 2.8s ease-in-out infinite}
 /* Bordo festivo sottile sul topbar natalizio */
 .topbar.xmas{box-shadow:0 2px 0 0 rgba(255,215,0,.18)}
 header.site{background:#fff;color:var(--ink);border-bottom:1px solid var(--line)}

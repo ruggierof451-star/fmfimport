@@ -3,7 +3,7 @@
 import Link from "next/link";
 import { useEffect, useState } from "react";
 import { useCart } from "@/components/cart-context";
-import { ShipBar } from "@/components/cart-drawer";
+import { ShipBar, ImportShipBar } from "@/components/cart-drawer";
 import { CouponField } from "@/components/coupon-field";
 import { formatEuro } from "@/lib/pricing";
 import { ITALIAN_PROVINCES } from "@/lib/italian-provinces";
@@ -408,11 +408,10 @@ export function CheckoutForm({
                   />
                 ) : null}
                 {totals.hasImportShipment ? (
-                  <div className="muted" style={{ fontSize: 13 }}>
-                    {totals.importShippingFree
-                      ? "Spedizione su ordinazione gratuita (ordine ≥ €300) 🎉"
-                      : `I prodotti su ordinazione viaggiano in una spedizione a parte (${formatEuro(totals.importShippingCents)}). Gratuita sopra €300.`}
-                  </div>
+                  <ImportShipBar
+                    importSubtotalCents={totals.importSubtotalCents}
+                    importShippingFree={totals.importShippingFree}
+                  />
                 ) : null}
                 {totals.discountCents > 0 ? (
                   <div className="r ok">

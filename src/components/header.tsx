@@ -12,15 +12,18 @@ export async function Header({ activeKey = "", transparent }: { activeKey?: stri
     <>
       <div className={xmas ? "topbar xmas" : "topbar"}>
         <div className="wrap">
-          <span>
+          <span style={{ display: "flex", alignItems: "center", gap: 4, flexWrap: "nowrap", whiteSpace: "nowrap" }}>
             {xmas ? <span className="xflake" aria-hidden="true">❄</span> : null}
-            <b>Spedizione gratuita</b> per ordini superiori a {formatEuro(settings.freeShippingThresholdCents)}
             {xmas ? (
+              <b>Buone feste da FMF Cards</b>
+            ) : (
               <>
-                {" "}
-                · <b>Buone feste da FMF Cards</b> <span className="xflake" aria-hidden="true">🎄</span>
+                <b>Spedizione gratuita</b>
+                <span className="topbar-long"> per ordini superiori a {formatEuro(settings.freeShippingThresholdCents)}</span>
+                <span className="topbar-short"> &gt;{formatEuro(settings.freeShippingThresholdCents)}</span>
               </>
-            ) : null}
+            )}
+            {xmas ? <span className="xflake" aria-hidden="true">🎄</span> : null}
           </span>
         </div>
       </div>
