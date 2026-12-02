@@ -408,6 +408,7 @@ model Order {
   discountCents   Int @default(0)
   couponCode      String? // codice sconto applicato, se presente (vedi DiscountCode)
   shippingCents   Int
+  importFeeCents  Int      @default(0)
   invoiceVatCents Int @default(0)
   totalCents      Int
 

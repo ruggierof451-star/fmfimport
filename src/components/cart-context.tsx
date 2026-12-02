@@ -43,6 +43,8 @@ export interface Quote {
     subtotalCents: number;
     discountCents: number;
     shippingCents: number;
+    importFeeCents: number;
+    hasImportShipment: boolean;
     totalCents: number;
     freeShippingRemainderCents: number;
     qualifiesForFreeShipping: boolean;

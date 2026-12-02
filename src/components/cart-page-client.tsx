@@ -105,6 +105,12 @@ export function CartPageClient() {
                 <span>Spedizione</span>
                 <span>{totals.shippingCents ? formatEuro(totals.shippingCents) : <b className="ok">Gratis</b>}</span>
               </div>
+              {totals.hasImportShipment ? (
+                <div className="r">
+                  <span>Spese di importazione</span>
+                  <span>{totals.importFeeCents ? formatEuro(totals.importFeeCents) : <b className="ok">Gratis</b>}</span>
+                </div>
+              ) : null}
               <div className="r t">
                 <span>Totale</span>
                 <span>{formatEuro(totals.totalCents)}</span>
