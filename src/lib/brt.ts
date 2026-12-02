@@ -23,16 +23,16 @@ const DEFAULT_ITEM_WEIGHT_GRAMS = 300;
 const DEFAULT_VARIANT_WEIGHT_GRAMS = 60;
 
 function brtConfig() {
-  const userId = process.env.BRT_USER_ID;
-  const password = process.env.BRT_PASSWORD;
-  const departureDepot = process.env.BRT_DEPARTURE_DEPOT;
-  const senderCustomerCode = process.env.BRT_SENDER_CUSTOMER_CODE || userId;
-  if (!userId || !password || !departureDepot) return null;
+  const userId = process.env.BRT_USER_ID?.trim();
+  const password = process.env.BRT_PASSWORD?.trim();
+  const departureDepot = Number(process.env.BRT_DEPARTURE_DEPOT?.trim());
+  const senderCustomerCode = Number((process.env.BRT_SENDER_CUSTOMER_CODE || userId)?.trim());
+  if (!userId || !password || !Number.isFinite(departureDepot) || !Number.isFinite(senderCustomerCode)) return null;
   return {
     userId,
     password,
-    departureDepot: Number(departureDepot),
-    senderCustomerCode: Number(senderCustomerCode),
+    departureDepot,
+    senderCustomerCode,
     network: process.env.BRT_NETWORK ?? " ",
     pricingConditionCode: process.env.BRT_PRICING_CONDITION_CODE || undefined,
   };
@@ -57,14 +57,32 @@ interface BrtExecutionMessage {
 }
 
 async function callBrt<T>(path: string, method: "POST" | "PUT", body: unknown): Promise<T> {
-  const res = await fetch(`${BRT_ENDPOINT}${path}`, {
-    method,
-    headers: { accept: "application/json", "content-type": "application/json" },
-    body: JSON.stringify(body),
-  });
-  const json = (await res.json().catch(() => null)) as T | null;
+  let res: Response;
+  try {
+    res = await fetch(`${BRT_ENDPOINT}${path}`, {
+      method,
+      headers: { accept: "application/json", "content-type": "application/json" },
+      body: JSON.stringify(body),
+      // Senza un limite esplicito, una chiamata che BRT non risponde mai lascerebbe la
+      // richiesta admin appesa fino al timeout della piattaforma (messaggio poco chiaro).
+      signal: AbortSignal.timeout(20000),
+    });
+  } catch (err) {
+    // Errore di rete/DNS/timeout: non è una risposta di BRT, ma va comunque mostrato
+    // all'admin invece di sparire dietro un messaggio generico.
+    const detail = err instanceof Error ? err.message : String(err);
+    throw new BrtError(`Impossibile raggiungere BRT (${detail}).`);
+  }
+  const rawText = await res.text();
+  let json: T | null = null;
+  try {
+    json = JSON.parse(rawText) as T;
+  } catch {
+    json = null;
+  }
   if (!res.ok || !json) {
-    throw new BrtError(`BRT ha risposto con errore HTTP ${res.status}.`);
+    const snippet = rawText.slice(0, 200);
+    throw new BrtError(`BRT ha risposto con errore HTTP ${res.status}${snippet ? `: ${snippet}` : "."}`);
   }
   return json;
 }
