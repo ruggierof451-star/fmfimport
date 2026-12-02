@@ -9,6 +9,7 @@ import { notifyStockBack } from "@/lib/stock-alert-actions";
 import { sendOrderStatusEmail } from "@/lib/email";
 import { recordDiscountCodeUsage } from "@/lib/discounts";
 import { cleanupOrphanedUploadedImages } from "@/lib/uploaded-image-cleanup";
+import { autoPriceCents } from "@/lib/pricing";
 
 // Varianti acquistabili (es. "Busta singola"): nome + prezzo pubblico IVA inclusa.
 // id presente = variante già esistente da aggiornare; assente = nuova.
@@ -89,6 +90,7 @@ const productUpdateSchema = z.object({
   priceCents: z.number().int().min(0).nullable(),
   resellerPriceCents: z.number().int().min(0).nullable(),
   supplierCostCents: z.number().int().min(0).nullable(),
+  vatRegime: z.enum(["ORDINARY", "MARGIN"]).optional(),
   stockQty: z.number().int().min(0).nullable(),
   published: z.boolean(),
   noWrapPriceCents: z.number().int().min(0).nullable().optional(),
@@ -117,6 +119,7 @@ const FIELD_LABELS: Record<string, string> = {
   priceCents: "Prezzo di vendita (centesimi)",
   resellerPriceCents: "Prezzo rivenditore (centesimi)",
   supplierCostCents: "Costo di acquisto (centesimi)",
+  vatRegime: "Regime IVA",
   stockQty: "Quantità in stock",
   published: "Pubblicato",
   noWrapPriceCents: "Prezzo senza pellicola (centesimi)",
@@ -148,6 +151,7 @@ const productCreateSchema = z.object({
   priceCents: z.number().int().min(0).nullable(),
   resellerPriceCents: z.number().int().min(0).nullable(),
   supplierCostCents: z.number().int().min(0).nullable(),
+  vatRegime: z.enum(["ORDINARY", "MARGIN"]).optional(),
   stockQty: z.number().int().min(0).nullable(),
   published: z.boolean(),
   isNew: z.boolean(),
@@ -190,6 +194,11 @@ export async function createProductAction(input: z.infer<typeof productCreateSch
   const existingSlug = await prisma.product.findUnique({ where: { slug } });
   if (existingSlug) slug = `${slug}-${Date.now().toString(36)}`;
 
+  // Prezzo automatico: se c'è un costo, il prezzo si calcola da quello (costo + 20% netto
+  // + Stripe, IVA inclusa secondo il regime); senza costo resta il prezzo inserito a mano.
+  const vatRegime = data.vatRegime ?? "ORDINARY";
+  const priceCents = data.supplierCostCents != null ? autoPriceCents(data.supplierCostCents, vatRegime).priceCents : data.priceCents;
+
   const product = await prisma.product.create({
     data: {
       name: data.name,
@@ -203,7 +212,8 @@ export async function createProductAction(input: z.infer<typeof productCreateSch
       imageUrl: data.imageUrl || null,
       extraImages: data.extraImages ?? [],
       description: data.description || null,
-      priceCents: data.priceCents,
+      priceCents,
+      vatRegime,
       resellerPriceCents: data.resellerPriceCents,
       noWrapPriceCents: data.noWrapPriceCents,
       damagedPriceCents: data.damagedPriceCents,
@@ -367,6 +377,19 @@ export async function updateProductAction(input: ProductUpdateInput): Promise<{ 
     return { ok: false, error: HERO_FULL_ERROR };
   }
 
+  // Prezzo automatico dal costo (vedi autoPriceCents). I prodotti importati da Toreca
+  // restano sempre in regime ordinario.
+  const isToreca = existing.supplierLinkId
+    ? (await prisma.supplierLink.findUnique({ where: { id: existing.supplierLinkId }, select: { supplierName: true } }))?.supplierName === "Toreca"
+    : false;
+  data.vatRegime = isToreca ? "ORDINARY" : data.vatRegime ?? existing.vatRegime;
+  if (data.supplierCostCents != null) {
+    data.priceCents = autoPriceCents(data.supplierCostCents, data.vatRegime, {
+      vatRateBps: existing.vatRateBps,
+      costIncludesVat: existing.costVatTreatment === "GROSS_WITH_VAT",
+    }).priceCents;
+  }
+
   // Scaglioni rivenditore: la lista inviata sostituisce quella esistente (nessun ordine li referenzia).
   const tierOps = [];
   if (data.resellerTiers !== undefined) {
@@ -437,6 +460,7 @@ export async function updateProductAction(input: ProductUpdateInput): Promise<{ 
         heroFeatured: data.heroFeatured,
         onOrder: data.onOrder,
         priceCents: data.priceCents,
+        vatRegime: data.vatRegime,
         resellerPriceCents: data.resellerPriceCents,
         noWrapPriceCents: data.noWrapPriceCents,
         damagedPriceCents: data.damagedPriceCents,

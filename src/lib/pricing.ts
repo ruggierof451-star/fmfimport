@@ -176,3 +176,80 @@ export function formatEuro(cents: number): string {
     maximumFractionDigits: 2,
   }) + " €";
 }
+
+// ---------------------------------------------------------------------------
+// Prezzo automatico dal costo (deciso con l'admin, dicembre 2026)
+// ---------------------------------------------------------------------------
+
+export type VatRegimeValue = "ORDINARY" | "MARGIN";
+
+/** Margine netto sul costo, commissione Stripe (percentuale + fissa per pagamento). */
+export const AUTO_PRICE_MARGIN_BPS = 2000; // +20% sul costo
+export const STRIPE_FEE_BPS = 150; // 1,5%
+export const STRIPE_FEE_FIXED_CENTS = 25; // 0,25 €
+
+export interface AutoPriceBreakdown {
+  /** Prezzo al cliente, IVA inclusa (quello mostrato sul sito). */
+  priceCents: number;
+  /** Costo usato nel calcolo (per il regime ordinario: al netto dell'IVA detraibile). */
+  costCents: number;
+  /** Margine netto che resta dopo IVA e Stripe (≥ 20% del costo). */
+  marginCents: number;
+  /** IVA compresa nel prezzo: 22% del prezzo netto (ordinario) o 22% del margine (regime del margine). */
+  vatCents: number;
+  /** Commissione Stripe stimata sul prezzo (1,5% + 0,25 €). */
+  stripeFeeCents: number;
+}
+
+function ceilDiv(a: bigint, b: bigint): bigint {
+  return a % b === BigInt(0) ? a / b : a / b + BigInt(1);
+}
+
+/**
+ * Prezzo al cliente IVA inclusa, calcolato dal costo in modo che, tolte l'IVA e la
+ * commissione Stripe, resti il costo + 20%:
+ *
+ *   prezzo − IVA − (1,5% × prezzo + 0,25 €) = costo × 1,20
+ *
+ * - Regime ORDINARIO: IVA = 22% del prezzo netto (cioè 22/122 del prezzo). Se il costo è
+ *   registrato IVA compresa (costVatTreatment GROSS_WITH_VAT) si usa il costo al netto,
+ *   perché l'IVA d'acquisto è detraibile.
+ * - Regime del MARGINE (beni usati comprati senza IVA): IVA = 22/122 della differenza tra
+ *   prezzo e costo; il costo resta quello pagato.
+ *
+ * Calcolo a interi esatti (BigInt), arrotondato per eccesso al centesimo: il margine netto
+ * non scende mai sotto il 20%.
+ */
+export function autoPriceCents(
+  supplierCostCents: number,
+  regime: VatRegimeValue,
+  opts: { vatRateBps?: number; costIncludesVat?: boolean } = {}
+): AutoPriceBreakdown {
+  const vatBps = BigInt(opts.vatRateBps ?? 2200);
+  const A = BigInt(10000) + vatBps; // (1 + IVA) × 10 000
+  const m = BigInt(10000 + AUTO_PRICE_MARGIN_BPS);
+  const s = BigInt(STRIPE_FEE_BPS);
+  const f = BigInt(STRIPE_FEE_FIXED_CENTS);
+  const gross = BigInt(Math.max(0, Math.round(supplierCostCents)));
+  // Costo effettivo: nel regime ordinario l'IVA d'acquisto si detrae.
+  const C = regime === "ORDINARY" && opts.costIncludesVat ? ceilDiv(gross * BigInt(10000), A) : gross;
+  const denom = BigInt(100000000) - s * A; // (1/(1+IVA) − 1,5%) × A × 10 000
+  const numer =
+    regime === "ORDINARY"
+      ? (C * m + f * BigInt(10000)) * A
+      : C * m * A - C * vatBps * BigInt(10000) + f * BigInt(10000) * A;
+  const P = ceilDiv(numer, denom);
+
+  const vat = regime === "ORDINARY" ? (P * vatBps) / A : P > C ? ((P - C) * vatBps) / A : BigInt(0);
+  const stripe = (P * s + BigInt(5000)) / BigInt(10000) + f;
+  const price = Number(P);
+  const vatCents = Number(vat);
+  const stripeFeeCents = Number(stripe);
+  return {
+    priceCents: price,
+    costCents: Number(C),
+    vatCents,
+    stripeFeeCents,
+    marginCents: price - vatCents - stripeFeeCents - Number(C),
+  };
+}

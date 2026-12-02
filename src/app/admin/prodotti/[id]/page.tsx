@@ -11,7 +11,7 @@ export default async function AdminProductEditPage({ params }: { params: Promise
   const [product, changeLogs, types] = await Promise.all([
     prisma.product.findUnique({
       where: { id },
-      include: { variants: { orderBy: [{ position: "asc" }, { createdAt: "asc" }] }, resellerTiers: { orderBy: { minQty: "asc" } } },
+      include: { variants: { orderBy: [{ position: "asc" }, { createdAt: "asc" }] }, resellerTiers: { orderBy: { minQty: "asc" } }, supplierLink: { select: { supplierName: true } } },
     }),
     prisma.productChangeLog.findMany({ where: { productId: id }, orderBy: { changedAt: "desc" }, take: 20 }),
     prisma.product.findMany({ select: { type: true }, distinct: ["type"], orderBy: { type: "asc" } }),
@@ -25,7 +25,7 @@ export default async function AdminProductEditPage({ params }: { params: Promise
       <p className="muted" style={{ margin: 0 }}>
         Slug: {product.slug}
       </p>
-      <AdminProductForm product={product} existingTypes={types.map((t) => t.type)} />
+      <AdminProductForm product={product} existingTypes={types.map((t) => t.type)} isToreca={product.supplierLink?.supplierName === "Toreca"} />
 
       <div className="admin-card">
         <h2 style={{ fontSize: 16, marginBottom: 10 }}>Registro modifiche</h2>

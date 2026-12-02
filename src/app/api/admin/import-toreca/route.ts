@@ -3,12 +3,12 @@ import { revalidatePath } from "next/cache";
 import { z } from "zod";
 import { prisma } from "@/lib/prisma";
 import { requireAdmin } from "@/lib/auth";
+import { autoPriceCents } from "@/lib/pricing";
 import {
   compareKey,
   guessSetName,
   guessType,
   isPreorderName,
-  salePriceCents,
 } from "@/lib/toreca-import";
 
 /**
@@ -40,7 +40,8 @@ const bodySchema = z.object({
     "one-piece-jp",
     "one-piece-cn",
   ]),
-  markupPct: z.number().min(0).max(300).default(25),
+  // Non più usato: il prezzo è sempre quello automatico (accettato per compatibilità).
+  markupPct: z.number().min(0).max(300).optional(),
   publish: z.boolean().default(true),
   dryRun: z.boolean().default(true),
 });
@@ -95,7 +96,7 @@ export async function POST(req: Request) {
       { error: parsed.error.issues[0]?.message ?? "Dati non validi." },
       { status: 400 },
     );
-  const { items, category, markupPct, publish, dryRun } = parsed.data;
+  const { items, category, publish, dryRun } = parsed.data;
   const { game, language } = CATEGORY[category];
 
   const existing = await prisma.product.findMany({
@@ -150,7 +151,8 @@ export async function POST(req: Request) {
     }
     seenKeys.add(key);
 
-    const priceCents = salePriceCents(item.costCents, markupPct);
+    // Prezzo automatico: costo + 20% netto + Stripe, IVA 22% inclusa (Toreca = regime ordinario).
+    const priceCents = autoPriceCents(item.costCents, "ORDINARY").priceCents;
     let slug = slugify(item.name) || `prodotto-${Date.now()}`;
     if (takenSlugs.has(slug)) slug = `${slug}-${Date.now().toString(36)}`;
     takenSlugs.add(slug);
@@ -202,7 +204,7 @@ export async function POST(req: Request) {
             create: {
               field: "Importazione",
               oldValue: null,
-              newValue: `Toreca · costo ${(item.costCents / 100).toFixed(2)} € · +${markupPct}%`,
+              newValue: `Toreca · costo ${(item.costCents / 100).toFixed(2)} € · prezzo automatico (costo +20% netto, Stripe, IVA inclusa)`,
               changedBy: admin.email,
             },
           },

@@ -49,6 +49,13 @@ enum CostVatTreatment {
   GROSS_WITH_VAT
 }
 
+/// Regime IVA della vendita: ORDINARY = IVA 22% sul prezzo; MARGIN = regime del margine
+/// (beni usati comprati senza IVA: IVA solo sulla differenza tra prezzo e costo).
+enum VatRegime {
+  ORDINARY
+  MARGIN
+}
+
 enum MatchStatus {
   MATCHED // abbinato con certezza al fornitore (codice prodotto esatto)
   NEEDS_REVIEW // abbinamento ambiguo, in attesa di revisione manuale
@@ -140,6 +147,9 @@ model Product {
   costVatTreatment  CostVatTreatment @default(NET_OF_VAT)
   costIsEstimated   Boolean          @default(true) // true finché non arriva un costo reale verificato
   vatRateBps        Int              @default(2200) // aliquota IVA per il prezzo pubblico, configurabile per prodotto
+  // Regime IVA: decide come si calcola il prezzo automatico dal costo (vedi autoPriceCents).
+  // I prodotti importati da Toreca sono sempre in regime ordinario.
+  vatRegime         VatRegime        @default(ORDINARY)
 
   // Disponibilità
   stockQty            Int? // null = disponibilità non tracciata, 0 = esaurito, >0 = quantità nota
