@@ -281,6 +281,19 @@ model PricingSettings {
   updatedBy String?
 }
 
+/// Codice (PIN numerico) di accesso all'area admin: secondo fattore oltre al login. Riga
+/// singola (id=1). Il PIN è salvato solo come hash bcrypt, mai in chiaro. Finché pinHash è
+/// null, al primo accesso l'admin è obbligato a crearne uno prima di poter usare il pannello.
+model AdminAccessPin {
+  id        Int      @id @default(1)
+  pinHash   String?
+  updatedAt DateTime @updatedAt
+  updatedBy String?
+  /// Tentativi falliti consecutivi e blocco temporaneo (anti forza bruta su un PIN corto).
+  failedAttempts Int       @default(0)
+  lockedUntil    DateTime?
+}
+
 enum ResellerRequestStatus {
   PENDING
   APPROVED
