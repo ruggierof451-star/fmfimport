@@ -167,6 +167,6 @@ describe("computeCartTotals — spese di importazione", () => {
 
 describe("formatEuro", () => {
   it("formats cents as an Italian-locale euro amount", () => {
-    expect(formatEuro(8990)).toBe("89,90 €");
+    expect(formatEuro(8990)).toBe("89,90\u00A0€");
   });
 });
