@@ -7,6 +7,19 @@ import { createBrtShipment, confirmBrtShipment, deleteBrtShipment, canActOnBrtSh
 
 type ActionResult = { ok: true } | { ok: false; error: string };
 
+/**
+ * Messaggio d'errore da mostrare all'admin. Prima si cercava di distinguere solo gli errori
+ * BRT (BrtError) da un messaggio generico fisso per tutto il resto — ma così un errore di
+ * tutt'altra natura (es. database, un bug) spariva dietro "Errore di comunicazione con BRT",
+ * fuorviante e impossibile da diagnosticare senza guardare i log del server. Ora si mostra
+ * sempre il messaggio reale dell'errore, qualunque sia la causa.
+ */
+function describeError(err: unknown): string {
+  if (err instanceof BrtError) return err.message;
+  if (err instanceof Error) return err.message;
+  return "Errore imprevisto (vedi i log del server per i dettagli).";
+}
+
 /** Crea la spedizione su BRT per questo ordine e salva etichetta e riferimenti. */
 export async function generateBrtLabelAction(orderId: string): Promise<ActionResult> {
   const admin = await requireAdmin();
@@ -37,7 +50,7 @@ export async function generateBrtLabelAction(orderId: string): Promise<ActionRes
       }),
     ]);
   } catch (err) {
-    const message = err instanceof BrtError ? err.message : "Errore di comunicazione con BRT.";
+    const message = describeError(err);
     console.error("[brt] generazione etichetta fallita:", err);
     return { ok: false, error: message };
   }
@@ -62,7 +75,7 @@ export async function confirmBrtLabelAction(orderId: string): Promise<ActionResu
   try {
     await confirmBrtShipment(order);
   } catch (err) {
-    const message = err instanceof BrtError ? err.message : "Errore di comunicazione con BRT.";
+    const message = describeError(err);
     console.error("[brt] conferma spedizione fallita:", err);
     return { ok: false, error: message };
   }
@@ -94,7 +107,7 @@ export async function deleteBrtLabelAction(orderId: string): Promise<ActionResul
   try {
     await deleteBrtShipment(order);
   } catch (err) {
-    const message = err instanceof BrtError ? err.message : "Errore di comunicazione con BRT.";
+    const message = describeError(err);
     console.error("[brt] cancellazione spedizione fallita:", err);
     return { ok: false, error: message };
   }
