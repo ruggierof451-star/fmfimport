@@ -30,7 +30,7 @@ export default async function AssistenzaPage() {
     ],
     [
       "Cosa succede se ordino prodotti d'importazione e prodotti in magazzino insieme?",
-      "La spedizione verso di te è unica: aspettiamo di ricevere la merce ordinata in importazione e spediamo tutto insieme, in un solo pacco con un solo tracking. Al costo di spedizione si aggiungono le spese di importazione (una sola volta per ordine, in base al peso), gratuite sopra la soglia di spedizione gratuita.",
+      "La spedizione verso di te è unica: aspettiamo di ricevere la merce ordinata in importazione e spediamo tutto insieme, in un solo pacco con un solo tracking. Al costo di spedizione si aggiungono le spese di importazione (una sola volta per ordine, in base al peso). Sopra la soglia di spedizione gratuita non paghi la spedizione, ma restano dovute le spese di importazione.",
     ],
     ["Che differenza c'è tra giapponese, cinese e coreano?", "Sono tutte carte ufficiali. Cambiano la lingua, la composizione delle buste e spesso il prezzo. In ogni scheda trovi la lingua indicata chiaramente."],
     ["Posso restituire un prodotto?", "Sì. Se acquisti come privato hai 14 giorni dalla consegna per il diritto di recesso, senza dover dare motivazioni. Se invece il prodotto arriva danneggiato o manca dalla confezione, segnalacelo entro 7 giorni e provvediamo noi, senza spese a tuo carico. Trovi i dettagli nella pagina Resi e recesso."],

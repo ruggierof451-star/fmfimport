@@ -31,7 +31,7 @@ export function buildInfoPages(opts: {
           <p>
             Per i prodotti <b>su ordinazione</b> (in importazione, non in magazzino) alla spedizione si aggiungono
             le <b>spese di importazione</b>, calcolate in base al peso: fino a 2 kg 12 €, da 2 a 5 kg 16 €, da 5 a
-            10 kg 21 €. Anche le spese di importazione sono gratuite sopra la soglia di spedizione gratuita.
+            10 kg 21 €. Raggiunta la soglia di spedizione gratuita non paghi la spedizione standard, ma le spese di importazione restano dovute.
           </p>
           <p>
             Se nello stesso ordine ci sono sia prodotti d&apos;importazione sia prodotti disponibili in magazzino,

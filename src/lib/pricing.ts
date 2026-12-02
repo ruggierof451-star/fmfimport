@@ -171,7 +171,7 @@ export function computeCartTotals(lines: CartLineInput[], shipping: ShippingRule
   const importWeightGrams = lines
     .filter((l) => l.isImport)
     .reduce((sum, l) => sum + (l.weightGrams && l.weightGrams > 0 ? l.weightGrams : DEFAULT_WEIGHT_GRAMS) * l.quantity, 0);
-  const importFeeCents = hasImportShipment && !qualifiesForFreeShipping ? importFeeForWeight(importWeightGrams) : 0;
+  const importFeeCents = hasImportShipment ? importFeeForWeight(importWeightGrams) : 0;
 
   return {
     lines: lineResults,
