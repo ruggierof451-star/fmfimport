@@ -4,15 +4,17 @@ import { CheckoutForm } from "@/components/checkout-form";
 import { getPricingSettings } from "@/lib/settings";
 import { getCurrentUser } from "@/lib/auth";
 import { prisma } from "@/lib/prisma";
+import { isNewsletterSubscribedAction } from "@/lib/newsletter-actions";
 
 // Pagina personale o di servizio: fuori da Google.
 export const metadata = { title: "Checkout", robots: { index: false, follow: false } };
 
 export default async function CheckoutPage() {
   const [settings, user] = await Promise.all([getPricingSettings(), getCurrentUser()]);
-  const defaultAddress = user
-    ? await prisma.address.findFirst({ where: { userId: user.id, isDefault: true } })
-    : null;
+  const [defaultAddress, newsletterSubscribed] = await Promise.all([
+    user ? prisma.address.findFirst({ where: { userId: user.id, isDefault: true } }) : null,
+    user ? isNewsletterSubscribedAction(user.email) : Promise.resolve(false),
+  ]);
 
   return (
     <>
@@ -21,6 +23,7 @@ export default async function CheckoutPage() {
         invoiceVatRateBps={settings.invoiceVatRateBps}
         isReseller={user?.role === "RESELLER"}
         isLoggedIn={!!user}
+        initialNewsletterSubscribed={newsletterSubscribed}
         prefill={
           user
             ? {

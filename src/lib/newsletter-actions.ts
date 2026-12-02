@@ -57,6 +57,15 @@ export async function subscribeNewsletterAction(input: z.input<typeof subscribeS
   return { ok: true, message: "Quasi fatto: ti abbiamo mandato un'email, clicca sul link per confermare l'iscrizione." };
 }
 
+/** true se questa email è già iscritta e confermata: usato per non far ricomparire la
+ * casella "voglio ricevere offerte" al checkout a chi è già iscritto. */
+export async function isNewsletterSubscribedAction(email: string): Promise<boolean> {
+  const parsed = z.string().trim().toLowerCase().email().safeParse(email);
+  if (!parsed.success) return false;
+  const existing = await prisma.newsletterSubscriber.findUnique({ where: { email: parsed.data }, select: { status: true } });
+  return existing?.status === "CONFIRMED";
+}
+
 /** Conferma dal link ricevuto via email (pulsante nella pagina, non al semplice caricamento). */
 export async function confirmNewsletterAction(input: { token: string }): Promise<{ ok: boolean; error?: string }> {
   const token = String(input.token ?? "");
