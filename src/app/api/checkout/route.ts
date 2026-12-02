@@ -188,6 +188,7 @@ export async function POST(req: Request) {
         discountCents: totals.discountCents,
         couponCode: discount.ok ? discount.code : null,
         shippingCents: totals.shippingCents,
+        importFeeCents: totals.importFeeCents,
         invoiceVatCents,
         totalCents: grandTotalCents,
         shipName: `${body.shipping.firstName} ${body.shipping.lastName}`.trim(),
