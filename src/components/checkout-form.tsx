@@ -1,12 +1,13 @@
 "use client";
 
 import Link from "next/link";
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { useCart } from "@/components/cart-context";
 import { ShipBar } from "@/components/cart-drawer";
 import { CouponField } from "@/components/coupon-field";
 import { formatEuro } from "@/lib/pricing";
 import { ITALIAN_PROVINCES } from "@/lib/italian-provinces";
+import { isNewsletterSubscribedAction } from "@/lib/newsletter-actions";
 
 type Errors = Record<string, string>;
 
@@ -29,11 +30,15 @@ export function CheckoutForm({
   prefill,
   isReseller,
   isLoggedIn,
+  initialNewsletterSubscribed,
 }: {
   invoiceVatRateBps: number;
   prefill?: CheckoutPrefill;
   isReseller?: boolean;
   isLoggedIn?: boolean;
+  /** true se chi sta pagando (account loggato) è già iscritto alla newsletter: non si
+   * rimostra la casella "voglio ricevere offerte" a chi l'ha già spuntata una volta. */
+  initialNewsletterSubscribed?: boolean;
 }) {
   const { items, quote, clearCart, couponCode } = useCart();
 
@@ -52,9 +57,28 @@ export function CheckoutForm({
   const [payment, setPayment] = useState<"CARD" | "BANK_TRANSFER">("CARD");
   const [terms, setTerms] = useState(false);
   const [newsletter, setNewsletter] = useState(false);
+  const [newsletterAlreadySubscribed, setNewsletterAlreadySubscribed] = useState(!!initialNewsletterSubscribed);
   const [errors, setErrors] = useState<Errors>({});
   const [submitting, setSubmitting] = useState(false);
   const [serverError, setServerError] = useState("");
+
+  // Non ripropone la casella "voglio ricevere offerte" a chi è già iscritto: per un account
+  // loggato lo sappiamo subito dal server, per un ospite lo si scopre solo appena scrive
+  // un'email valida (richiesta leggera, con un piccolo ritardo per non controllare ad ogni
+  // tasto premuto).
+  useEffect(() => {
+    if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) return;
+    let cancelled = false;
+    const t = setTimeout(() => {
+      isNewsletterSubscribedAction(email).then((subscribed) => {
+        if (!cancelled) setNewsletterAlreadySubscribed(subscribed);
+      });
+    }, 400);
+    return () => {
+      cancelled = true;
+      clearTimeout(t);
+    };
+  }, [email]);
 
   if (items.length === 0) {
     return (
@@ -293,10 +317,12 @@ export function CheckoutForm({
             Ho letto e accetto le <Link href="/condizioni">condizioni di vendita</Link> e l&apos;
             <Link href="/privacy">informativa privacy</Link>.
           </label>
-          <label className="check">
-            <input type="checkbox" checked={newsletter} onChange={(e) => setNewsletter(e.target.checked)} />
-            Voglio ricevere offerte e novità via email (facoltativo, puoi disiscriverti quando vuoi).
-          </label>
+          {newsletterAlreadySubscribed ? null : (
+            <label className="check">
+              <input type="checkbox" checked={newsletter} onChange={(e) => setNewsletter(e.target.checked)} />
+              Voglio ricevere offerte e novità via email (facoltativo, puoi disiscriverti quando vuoi).
+            </label>
+          )}
           {errors.terms ? (
             <span className="err" style={{ fontSize: 13, fontWeight: 600 }}>
               {errors.terms}
