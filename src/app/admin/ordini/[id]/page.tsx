@@ -80,6 +80,12 @@ export default async function AdminOrderDetailPage({ params }: { params: Promise
               <span>Spedizione</span>
               <span>{order.shippingCents ? formatEuro(order.shippingCents) : "Gratis"}</span>
             </div>
+            {order.importFeeCents > 0 ? (
+            <div className="r">
+              <span>Spese di importazione</span>
+              <span>{order.importFeeCents ? formatEuro(order.importFeeCents) : "Gratis"}</span>
+            </div>
+            ) : null}
             <div className="r">
               <span>di cui IVA (22% inclusa)</span>
               <span>{formatEuro(order.invoiceVatCents)}</span>

@@ -93,17 +93,16 @@ export function hasSellablePrice(
 export interface ShippingRules {
   freeShippingThresholdCents: number;
   standardShippingFeeCents: number;
-  /** Spedizione fissa per i prodotti su ordinazione (importazione, non in magazzino):
-   * viaggiano separati dal resto, come una spedizione a parte. Sopra i 30 000 ct (€300)
-   * di soli prodotti import la spedizione import diventa gratuita. */
+  /** "Spese di importazione": quota una tantum per ordine che contiene almeno un prodotto
+   * su ordinazione (costo per farlo arrivare a noi). Si somma alla spedizione standard e si
+   * azzera sopra la soglia di spedizione gratuita. */
   importShippingFeeCents: number;
 }
 
 export interface CartLineInput {
   unitPriceCents: number;
   quantity: number;
-  /** true per i prodotti "su ordinazione" (Product.onOrder): spediscono a parte, a
-   * tariffa fissa, indipendentemente dal subtotale dell'ordine. */
+  /** true per i prodotti "su ordinazione" (Product.onOrder). */
   isImport?: boolean;
 }
 
@@ -117,6 +116,10 @@ export interface CartTotals {
   subtotalCents: number;
   discountCents: number;
   shippingCents: number;
+  /** Spese di importazione (0 se nessun prodotto su ordinazione o se sopra soglia). */
+  importFeeCents: number;
+  /** true se nel carrello c'è almeno un prodotto su ordinazione. */
+  hasImportShipment: boolean;
   totalCents: number;
   freeShippingRemainderCents: number;
   qualifiesForFreeShipping: boolean;
@@ -151,13 +154,18 @@ export function computeCartTotals(lines: CartLineInput[], shipping: ShippingRule
   const hasNormalShipment = lines.length > 0;
   const qualifiesForFreeShipping = hasNormalShipment && subtotalCents >= shipping.freeShippingThresholdCents;
   const shippingCents = !hasNormalShipment ? 0 : qualifiesForFreeShipping ? 0 : shipping.standardShippingFeeCents;
+  // Unica spedizione al cliente per tutto l'ordine; le spese di importazione si aggiungono una volta sola.
+  const hasImportShipment = lines.some((l) => l.isImport);
+  const importFeeCents = hasImportShipment && !qualifiesForFreeShipping ? shipping.importShippingFeeCents : 0;
 
   return {
     lines: lineResults,
     subtotalCents,
     discountCents,
     shippingCents,
-    totalCents: subtotalCents - discountCents + shippingCents,
+    importFeeCents,
+    hasImportShipment,
+    totalCents: subtotalCents - discountCents + shippingCents + importFeeCents,
     freeShippingRemainderCents: Math.max(0, shipping.freeShippingThresholdCents - subtotalCents),
     qualifiesForFreeShipping,
     hasNormalShipment,

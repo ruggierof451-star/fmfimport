@@ -144,6 +144,24 @@ describe("computeCartTotals — prodotti in importazione", () => {
   });
 });
 
+describe("computeCartTotals — spese di importazione", () => {
+  const mixed = (priceCents: number) => [
+    { unitPriceCents: priceCents, quantity: 1 },
+    { unitPriceCents: priceCents, quantity: 1, isImport: true },
+  ];
+  it("sotto soglia: spedizione standard unica + spese di importazione una volta sola", () => {
+    const t = computeCartTotals(mixed(5000), SHIPPING);
+    expect(t.shippingCents).toBe(SHIPPING.standardShippingFeeCents);
+    expect(t.importFeeCents).toBe(SHIPPING.importShippingFeeCents);
+    expect(t.totalCents).toBe(10000 + SHIPPING.standardShippingFeeCents + SHIPPING.importShippingFeeCents);
+  });
+  it("sopra soglia: entrambe gratuite; senza prodotti import nessuna spesa", () => {
+    const t = computeCartTotals(mixed(50000), SHIPPING);
+    expect(t.shippingCents + t.importFeeCents).toBe(0);
+    expect(computeCartTotals([{ unitPriceCents: 5000, quantity: 1 }], SHIPPING).importFeeCents).toBe(0);
+  });
+});
+
 describe("formatEuro", () => {
   it("formats cents as an Italian-locale euro amount", () => {
     expect(formatEuro(8990)).toBe("89,90 €");
