@@ -15,11 +15,17 @@ import { autoPriceCents, type VatRegimeValue } from "@/lib/pricing";
  * GET = anteprima (niente viene salvato); POST { apply: true } = salva, con storico.
  * I prodotti senza costo non vengono toccati.
  */
-const bodySchema = z.object({ apply: z.literal(true), stockToMargin: z.boolean().default(true) });
+const bodySchema = z.union([
+  z.object({ apply: z.literal(true), stockToMargin: z.boolean().default(true) }),
+  // Prezzo fissato a mano per alcuni prodotti: esclusi da qui in poi dal calcolo automatico.
+  z.object({
+    manual: z.array(z.object({ productId: z.string().min(1), priceCents: z.number().int().min(0) })).min(1).max(200),
+  }),
+]);
 
 async function plan(stockToMargin: boolean) {
   const products = await prisma.product.findMany({
-    where: { deletedAt: null, supplierCostCents: { not: null } },
+    where: { deletedAt: null, supplierCostCents: { not: null }, priceManual: false },
     select: {
       id: true,
       slug: true,
@@ -71,6 +77,22 @@ export async function POST(req: Request) {
   if (!admin) return NextResponse.json({ error: "Non autorizzato." }, { status: 401 });
   const parsed = bodySchema.safeParse(await req.json().catch(() => null));
   if (!parsed.success) return NextResponse.json({ error: "Dati non validi." }, { status: 400 });
+
+  if ("manual" in parsed.data) {
+    let updated = 0;
+    for (const { productId, priceCents } of parsed.data.manual) {
+      const p = await prisma.product.findFirst({ where: { id: productId, deletedAt: null }, select: { priceCents: true, priceManual: true } });
+      if (!p) continue;
+      const logs = [];
+      if (p.priceCents !== priceCents) logs.push({ field: "Prezzo di vendita (centesimi)", oldValue: p.priceCents == null ? null : String(p.priceCents), newValue: String(priceCents), changedBy: admin.email });
+      if (!p.priceManual) logs.push({ field: "Prezzo fisso a mano", oldValue: "false", newValue: "true", changedBy: admin.email });
+      if (!logs.length) continue;
+      await prisma.product.update({ where: { id: productId }, data: { priceCents, priceManual: true, changeLogs: { create: logs } } });
+      updated++;
+    }
+    revalidatePath("/", "layout");
+    return NextResponse.json({ ok: true, updated });
+  }
 
   const rows = await plan(parsed.data.stockToMargin);
   let updated = 0;

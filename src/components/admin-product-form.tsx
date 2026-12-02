@@ -86,6 +86,7 @@ export function AdminProductForm({
   );
   const [costEuro, setCostEuro] = useState(product.supplierCostCents != null ? (product.supplierCostCents / 100).toFixed(2) : "");
   const [vatRegime, setVatRegime] = useState<"ORDINARY" | "MARGIN">(product.vatRegime);
+  const [priceManual, setPriceManual] = useState(product.priceManual);
   const costCentsNow = toCents(costEuro);
   const [stockQty, setStockQty] = useState(product.stockQty != null ? String(product.stockQty) : "");
   const [weightGrams, setWeightGrams] = useState(product.weightGrams != null ? String(product.weightGrams) : "");
@@ -162,6 +163,7 @@ export function AdminProductForm({
       resellerPriceCents: toCents(resellerPriceEuro),
       supplierCostCents: toCents(costEuro),
       vatRegime: isToreca ? "ORDINARY" : vatRegime,
+      priceManual: costCentsNow != null && priceManual,
       stockQty: stockQty.trim() === "" ? null : parseInt(stockQty, 10),
       published,
       noWrapPriceCents: JP_CATEGORIES.has(category) && type === "Booster box" ? toCents(noWrapPriceEuro) : null,
@@ -331,6 +333,13 @@ export function AdminProductForm({
       )}
 
       {costCentsNow != null ? (
+        <label className="check">
+          <input type="checkbox" checked={priceManual} onChange={(e) => setPriceManual(e.target.checked)} />
+          Prezzo fisso a mano (non calcolato dal costo)
+        </label>
+      ) : null}
+
+      {costCentsNow != null && !priceManual ? (
         <AdminAutoPrice
           costCents={costCentsNow}
           regime={isToreca ? "ORDINARY" : vatRegime}

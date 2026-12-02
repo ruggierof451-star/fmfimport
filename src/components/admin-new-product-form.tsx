@@ -64,6 +64,7 @@ export function AdminNewProductForm({ existingTypes = [] }: { existingTypes?: st
   const [damagedPriceEuro, setDamagedPriceEuro] = useState("");
   const [costEuro, setCostEuro] = useState("");
   const [vatRegime, setVatRegime] = useState<"ORDINARY" | "MARGIN">("MARGIN");
+  const [priceManual, setPriceManual] = useState(false);
   const costCentsNow = toCents(costEuro);
   const [stockQty, setStockQty] = useState("");
   const [weightGrams, setWeightGrams] = useState("");
@@ -121,6 +122,7 @@ export function AdminNewProductForm({ existingTypes = [] }: { existingTypes?: st
       resellerPriceCents: toCents(resellerPriceEuro),
       supplierCostCents: toCents(costEuro),
       vatRegime,
+      priceManual: costCentsNow != null && priceManual,
       stockQty: stockQty.trim() === "" ? null : parseInt(stockQty, 10),
       weightGrams: weightGrams.trim() === "" ? null : parseInt(weightGrams, 10),
       published,
@@ -226,6 +228,13 @@ export function AdminNewProductForm({ existingTypes = [] }: { existingTypes?: st
       <AdminVatRegimeSelect value={vatRegime} onChange={setVatRegime} />
 
       {costCentsNow != null ? (
+        <label className="check">
+          <input type="checkbox" checked={priceManual} onChange={(e) => setPriceManual(e.target.checked)} />
+          Prezzo fisso a mano (non calcolato dal costo)
+        </label>
+      ) : null}
+
+      {costCentsNow != null && !priceManual ? (
         <AdminAutoPrice costCents={costCentsNow} regime={vatRegime} />
       ) : (
         <label className="fl">
