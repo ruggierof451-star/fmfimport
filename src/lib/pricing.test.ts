@@ -4,7 +4,6 @@ import { computeCartTotals, extractVatCents, unitPriceCentsFor, formatEuro, type
 const SHIPPING: ShippingRules = {
   freeShippingThresholdCents: 20000, // 200,00 €
   standardShippingFeeCents: 790, // 7,90 €
-  importShippingFeeCents: 1800, // 18,00 €
 };
 
 describe("unitPriceCentsFor", () => {
@@ -152,8 +151,12 @@ describe("computeCartTotals — spese di importazione", () => {
   it("sotto soglia: spedizione standard unica + spese di importazione una volta sola", () => {
     const t = computeCartTotals(mixed(5000), SHIPPING);
     expect(t.shippingCents).toBe(SHIPPING.standardShippingFeeCents);
-    expect(t.importFeeCents).toBe(SHIPPING.importShippingFeeCents);
-    expect(t.totalCents).toBe(10000 + SHIPPING.standardShippingFeeCents + SHIPPING.importShippingFeeCents);
+    expect(t.importFeeCents).toBe(1200);
+    expect(t.totalCents).toBe(10000 + SHIPPING.standardShippingFeeCents + 1200);
+  });
+  it("scaglioni di peso: 2-5 kg → 16 €, 5-10 kg → 21 €", () => {
+    const fee = (g: number) => computeCartTotals([{ unitPriceCents: 1000, quantity: 1, isImport: true, weightGrams: g }], SHIPPING).importFeeCents;
+    expect([fee(1500), fee(3000), fee(7000)]).toEqual([1200, 1600, 2100]);
   });
   it("sopra soglia: entrambe gratuite; senza prodotti import nessuna spesa", () => {
     const t = computeCartTotals(mixed(50000), SHIPPING);
