@@ -197,5 +197,5 @@ export function formatEuro(cents: number): string {
   return (cents / 100).toLocaleString("it-IT", {
     minimumFractionDigits: 2,
     maximumFractionDigits: 2,
-  }) + " €";
+  }) + "\u00A0€";
 }
