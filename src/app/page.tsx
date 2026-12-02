@@ -49,7 +49,9 @@ export default async function HomePage() {
         ...s,
         items: await prisma.product.findMany({
           where: { AND: [{ published: true, priceCents: { not: null } }, LIST_META[s.key].where] },
-          take: 5,
+          // 6 e non 5: riempie le righe senza lasciare buchi su telefono (2 colonne → 3
+          // righe piene), tablet (3 colonne → 2 righe) e desktop (6 colonne → 1 riga).
+          take: 6,
         }),
       }))
     ),
@@ -186,7 +188,7 @@ export default async function HomePage() {
                 </h2>
                 <Link href={`/${s.key}`}>Vedi tutti</Link>
               </div>
-              <div className="grid row5">
+              <div className="grid row6">
                 {s.items.map((p) => (
                   <ProductCard key={p.id} product={p} isReseller={isReseller} />
                 ))}
