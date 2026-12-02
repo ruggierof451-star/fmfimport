@@ -81,7 +81,7 @@ export function AdminPinKeypad({ mode }: { mode: "unlock" | "setup" }) {
       <h1 style={{ fontSize: 20, fontWeight: 600, textAlign: "center" }}>{title}</h1>
 
       <div aria-live="polite" style={{ display: "flex", gap: 10, minHeight: 20 }}>
-        {Array.from({ length: Math.max(MIN_LEN, digits.length) }).map((_, i) => (
+        {Array.from({ length: Math.max(6, digits.length) }).map((_, i) => (
           <span
             key={i}
             style={{
