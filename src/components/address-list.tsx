@@ -4,6 +4,7 @@ import { useState } from "react";
 import { useRouter } from "next/navigation";
 import { createAddressAction, deleteAddressAction, setDefaultAddressAction } from "@/lib/account-actions";
 import type { Address } from "@/generated/prisma";
+import { ITALIAN_PROVINCES } from "@/lib/italian-provinces";
 
 export function AddressList({ addresses }: { addresses: Address[] }) {
   const router = useRouter();
@@ -145,7 +146,14 @@ function NewAddressForm({ onSaved, onCancel }: { onSaved: () => void; onCancel?:
       </label>
       <label className="fl">
         Provincia
-        <input className="in" value={province} onChange={(e) => setProvince(e.target.value)} />
+        <select className="in" value={province} onChange={(e) => setProvince(e.target.value)}>
+          <option value="">Seleziona…</option>
+          {ITALIAN_PROVINCES.map((p) => (
+            <option key={p.sigla} value={p.sigla}>
+              {p.name} ({p.sigla})
+            </option>
+          ))}
+        </select>
       </label>
       <label className="fl">
         Telefono (facoltativo)

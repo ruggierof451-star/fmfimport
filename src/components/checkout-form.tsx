@@ -6,6 +6,7 @@ import { useCart } from "@/components/cart-context";
 import { ShipBar } from "@/components/cart-drawer";
 import { CouponField } from "@/components/coupon-field";
 import { formatEuro } from "@/lib/pricing";
+import { ITALIAN_PROVINCES } from "@/lib/italian-provinces";
 
 type Errors = Record<string, string>;
 
@@ -196,7 +197,14 @@ export function CheckoutForm({
                 <input id="citta" className={`in ${errors.citta ? "bad" : ""}`} value={city} onChange={(e) => setCity(e.target.value)} autoComplete="address-level2" />
               </Field>
               <Field label="Provincia" error={errors.prov} htmlFor="prov">
-                <input id="prov" className={`in ${errors.prov ? "bad" : ""}`} value={province} onChange={(e) => setProvince(e.target.value)} autoComplete="address-level1" />
+                <select id="prov" className={`in ${errors.prov ? "bad" : ""}`} value={province} onChange={(e) => setProvince(e.target.value)} autoComplete="address-level1">
+                  <option value="">Seleziona…</option>
+                  {ITALIAN_PROVINCES.map((p) => (
+                    <option key={p.sigla} value={p.sigla}>
+                      {p.name} ({p.sigla})
+                    </option>
+                  ))}
+                </select>
               </Field>
               <label className="fl" htmlFor="paese">
                 Paese
