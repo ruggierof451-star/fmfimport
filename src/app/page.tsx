@@ -95,7 +95,7 @@ export default async function HomePage() {
     { title: "Originali e sigillati", desc: "Da distribuzione autorizzata, mai riconfezionati.", icon: "ball" as const },
     { title: "Prezzo unico e trasparente", desc: "Stesso prezzo per tutti, visibile senza bisogno di registrarti.", icon: "tag" as const },
     { title: "Spedizione gratuita", desc: `Sugli ordini sopra ${formatEuro(settings.freeShippingThresholdCents)}, con tracking.`, icon: "box" as const },
-    { title: "Disponibilità aggiornata", desc: "Scorte e prezzi sincronizzati con il magazzino.", icon: "sync" as const },
+    { title: "Disponibilità aggiornata", desc: "Scorte e prezzi sincronizzati con magazzino e fornitori.", icon: "sync" as const },
   ];
   return (
     <div className="home-bg">
