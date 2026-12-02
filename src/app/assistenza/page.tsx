@@ -22,11 +22,15 @@ export default async function AssistenzaPage() {
     ["Devo registrarmi o avere la partita IVA?", "No. I prezzi sono visibili a tutti e puoi comprare come ospite. La fattura è riservata ai rivenditori registrati e approvati tramite \"Lavora con noi\"."],
     [
       "I prezzi sono uguali per tutti?",
-      "Sì, il prezzo in scheda è unico e uguale per ogni cliente. Solo i rivenditori approvati con partita IVA possono avere un listino dedicato: vedi la pagina Lavora con noi.",
+      "Il listino in scheda è visibile a tutti ed è lo stesso per ogni cliente privato. I rivenditori registrati e approvati con partita IVA hanno invece sconti dedicati: vedi la pagina Lavora con noi.",
     ],
     [
       "Quanto costa la spedizione?",
       `È gratuita per ordini da ${formatEuro(settings.freeShippingThresholdCents)} in su. Sotto questa soglia il costo è indicato nel carrello prima del pagamento.`,
+    ],
+    [
+      "Cosa succede se ordino prodotti d'importazione e prodotti in magazzino insieme?",
+      "La spedizione verso di te è unica: aspettiamo di ricevere la merce ordinata in importazione e spediamo tutto insieme, in un solo pacco con un solo tracking. Al costo di spedizione si aggiungono le spese di importazione (una sola volta per ordine, in base al peso), gratuite sopra la soglia di spedizione gratuita.",
     ],
     ["Che differenza c'è tra giapponese, cinese e coreano?", "Sono tutte carte ufficiali. Cambiano la lingua, la composizione delle buste e spesso il prezzo. In ogni scheda trovi la lingua indicata chiaramente."],
     ["Posso restituire un prodotto?", "Sì. Se acquisti come privato hai 14 giorni dalla consegna per il diritto di recesso, senza dover dare motivazioni. Se invece il prodotto arriva danneggiato o manca dalla confezione, segnalacelo entro 7 giorni e provvediamo noi, senza spese a tuo carico. Trovi i dettagli nella pagina Resi e recesso."],
