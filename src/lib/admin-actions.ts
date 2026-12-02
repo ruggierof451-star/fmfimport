@@ -507,7 +507,6 @@ const pricingSettingsSchema = z.object({
   invoiceVatRateBps: z.number().int().min(0).max(10000),
   freeShippingThresholdCents: z.number().int().min(0),
   standardShippingFeeCents: z.number().int().min(0),
-  importShippingFeeCents: z.number().int().min(0),
 });
 
 export async function updatePricingSettingsAction(input: z.infer<typeof pricingSettingsSchema>) {

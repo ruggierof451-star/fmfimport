@@ -160,6 +160,7 @@ export async function POST(req: Request) {
       unitPriceCents: lineUnitPriceCents(product, variant, isReseller, packaging, quantity),
       quantity,
       isImport: product.onOrder,
+      weightGrams: product.weightGrams,
     })),
     shippingRules,
     discount.ok ? discount.percentOffBps : 0

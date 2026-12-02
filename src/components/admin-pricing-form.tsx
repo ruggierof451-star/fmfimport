@@ -10,7 +10,6 @@ export function AdminPricingForm({ settings }: { settings: PricingSettings }) {
   const [vat, setVat] = useState((settings.invoiceVatRateBps / 100).toString());
   const [freeShip, setFreeShip] = useState((settings.freeShippingThresholdCents / 100).toFixed(2));
   const [shipFee, setShipFee] = useState((settings.standardShippingFeeCents / 100).toFixed(2));
-  const [importShipFee, setImportShipFee] = useState((settings.importShippingFeeCents / 100).toFixed(2));
   const [saving, setSaving] = useState(false);
   const [message, setMessage] = useState("");
 
@@ -21,7 +20,6 @@ export function AdminPricingForm({ settings }: { settings: PricingSettings }) {
       invoiceVatRateBps: Math.round(parseFloat(vat.replace(",", ".")) * 100),
       freeShippingThresholdCents: Math.round(parseFloat(freeShip.replace(",", ".")) * 100),
       standardShippingFeeCents: Math.round(parseFloat(shipFee.replace(",", ".")) * 100),
-      importShippingFeeCents: Math.round(parseFloat(importShipFee.replace(",", ".")) * 100),
     });
     setSaving(false);
     setMessage(result.ok ? "Impostazioni salvate." : result.error ?? "Errore.");
@@ -48,10 +46,10 @@ export function AdminPricingForm({ settings }: { settings: PricingSettings }) {
         Costo spedizione standard (€)
         <input className="in" value={shipFee} onChange={(e) => setShipFee(e.target.value)} />
       </label>
-      <label className="fl">
-        Costo spedizione prodotti in importazione (€) — su ordinazione, non in magazzino: spedizione a parte, gratuita sopra €300
-        <input className="in" value={importShipFee} onChange={(e) => setImportShipFee(e.target.value)} />
-      </label>
+      <div className="alert info">
+        <b>Spese di importazione</b> (solo prodotti su ordinazione, si sommano alla spedizione standard e sono
+        gratuite sopra la soglia di spedizione gratuita): fino a 2 kg 12 €, 2-5 kg 16 €, 5-10 kg 21 €.
+      </div>
       <button className="btn btn-dark" type="submit" disabled={saving} style={{ alignSelf: "flex-start" }}>
         {saving ? "Salvataggio…" : "Salva impostazioni"}
       </button>
