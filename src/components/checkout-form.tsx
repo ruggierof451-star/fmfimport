@@ -3,7 +3,7 @@
 import Link from "next/link";
 import { useEffect, useState } from "react";
 import { useCart } from "@/components/cart-context";
-import { ShipBar, ImportShipBar } from "@/components/cart-drawer";
+import { ShipBar } from "@/components/cart-drawer";
 import { CouponField } from "@/components/coupon-field";
 import { formatEuro } from "@/lib/pricing";
 import { ITALIAN_PROVINCES } from "@/lib/italian-provinces";
@@ -405,12 +405,6 @@ export function CheckoutForm({
                   <ShipBar
                     missing={totals.freeShippingRemainderCents}
                     pct={Math.min(100, (totals.subtotalCents / Math.max(1, totals.subtotalCents + totals.freeShippingRemainderCents)) * 100)}
-                  />
-                ) : null}
-                {totals.hasImportShipment ? (
-                  <ImportShipBar
-                    importSubtotalCents={totals.importSubtotalCents}
-                    importShippingFree={totals.importShippingFree}
                   />
                 ) : null}
                 {totals.discountCents > 0 ? (

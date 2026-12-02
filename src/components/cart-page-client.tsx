@@ -3,7 +3,7 @@
 import Link from "next/link";
 import Image from "next/image";
 import { useCart } from "@/components/cart-context";
-import { ShipBar, ImportShipBar } from "@/components/cart-drawer";
+import { ShipBar } from "@/components/cart-drawer";
 import { CouponField } from "@/components/coupon-field";
 import { formatEuro } from "@/lib/pricing";
 import { isOptimizableImage } from "@/lib/image-host";
@@ -88,12 +88,6 @@ export function CartPageClient() {
                 <ShipBar
                   missing={totals.freeShippingRemainderCents}
                   pct={Math.min(100, (totals.subtotalCents / Math.max(1, totals.subtotalCents + totals.freeShippingRemainderCents)) * 100)}
-                />
-              ) : null}
-              {totals.hasImportShipment ? (
-                <ImportShipBar
-                  importSubtotalCents={totals.importSubtotalCents}
-                  importShippingFree={totals.importShippingFree}
                 />
               ) : null}
               <div className="r">
