@@ -10,6 +10,7 @@ import { MarketingOptInToggle } from "@/components/marketing-optin-toggle";
 import { getCurrentUser } from "@/lib/auth";
 import { prisma } from "@/lib/prisma";
 import { formatEuro } from "@/lib/pricing";
+import { trackingUrlFor } from "@/lib/tracking-url";
 
 // Pagina personale o di servizio: fuori da Google.
 export const metadata = { title: "Account", robots: { index: false, follow: false } };
@@ -90,9 +91,19 @@ export default async function AccountPage({ searchParams }: { searchParams: Prom
                     </div>
                     <div style={{ fontSize: 14 }}>
                       Tracking:{" "}
-                      <span className="muted">
-                        {o.trackingNumber ? `${o.trackingCarrier ?? ""} ${o.trackingNumber}` : "comparirà qui appena il pacco viene affidato al corriere."}
-                      </span>
+                      {o.trackingNumber ? (
+                        trackingUrlFor(o.trackingCarrier, o.trackingNumber) ? (
+                          <a href={trackingUrlFor(o.trackingCarrier, o.trackingNumber)!} target="_blank" rel="noreferrer">
+                            {o.trackingCarrier} {o.trackingNumber} — traccia la spedizione →
+                          </a>
+                        ) : (
+                          <span className="muted">
+                            {o.trackingCarrier} {o.trackingNumber}
+                          </span>
+                        )
+                      ) : (
+                        <span className="muted">comparirà qui appena il pacco viene affidato al corriere.</span>
+                      )}
                     </div>
                   </div>
                 ))

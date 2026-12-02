@@ -58,6 +58,10 @@ const bodySchema = z.object({
       sdiCode: z.string().optional(),
     })
     .optional(),
+  // Ritiro in un punto BRT (PUDO/locker) scelto al checkout invece della consegna a
+  // domicilio: quando presente, "shipping" contiene già l'indirizzo del punto, non quello
+  // del cliente (vedi lib/brt.ts, che userà pudoId per instradare la spedizione lì).
+  pudo: z.object({ pudoId: z.string().min(1).max(20), pudoName: z.string().min(1).max(70) }).optional(),
   paymentMethod: z.enum(["CARD", "BANK_TRANSFER"]).default("CARD"),
   newsletter: z.boolean().optional(),
   acceptedTerms: z.literal(true),
@@ -192,6 +196,8 @@ export async function POST(req: Request) {
         shipProvince: body.shipping.province,
         shipCountry: body.shipping.country,
         shipPhone: body.contact.phone,
+        pudoId: body.pudo?.pudoId,
+        pudoName: body.pudo?.pudoName,
         invoiceRequested,
         companyName: invoiceRequested ? body.invoice?.companyName : undefined,
         vatNumber: invoiceRequested ? body.invoice?.vatNumber : undefined,

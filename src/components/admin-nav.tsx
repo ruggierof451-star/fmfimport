@@ -9,6 +9,7 @@ const LINKS = [
   { href: "/admin/prodotti", label: "Prodotti" },
   { href: "/admin/ordini", label: "Ordini" },
   { href: "/admin/etichette", label: "Etichette" },
+  { href: "/admin/bordero", label: "Borderò BRT" },
   { href: "/admin/messaggi", label: "Messaggi" },
   { href: "/admin/marketing", label: "Marketing" },
   { href: "/admin/email", label: "Email automatiche" },
