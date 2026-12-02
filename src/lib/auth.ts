@@ -4,7 +4,7 @@ import bcrypt from "bcryptjs";
 import { prisma } from "@/lib/prisma";
 import type { Role } from "@/generated/prisma";
 
-const COOKIE_NAME = "fmf_session";
+export const COOKIE_NAME = "fmf_session";
 const SESSION_DURATION_SECONDS = 60 * 60 * 24 * 30; // 30 giorni
 
 function getSecretKey() {
@@ -68,10 +68,9 @@ export async function destroySession() {
   cookieStore.delete(COOKIE_NAME);
 }
 
-export async function getSession(): Promise<SessionPayload | null> {
-  const cookieStore = await cookies();
-  const token = cookieStore.get(COOKIE_NAME)?.value;
-  if (!token) return null;
+/** Verifica pura del token (nessuna dipendenza da next/headers): usata sia qui sia dal
+ * proxy (src/proxy.ts), che riceve il cookie dalla request, non da next/headers. */
+export async function verifySessionToken(token: string): Promise<SessionPayload | null> {
   try {
     const { payload } = await jwtVerify(token, getSecretKey());
     if (
@@ -85,6 +84,13 @@ export async function getSession(): Promise<SessionPayload | null> {
   } catch {
     return null; // token scaduto, manomesso, o firmato con un'altra chiave
   }
+}
+
+export async function getSession(): Promise<SessionPayload | null> {
+  const cookieStore = await cookies();
+  const token = cookieStore.get(COOKIE_NAME)?.value;
+  if (!token) return null;
+  return verifySessionToken(token);
 }
 
 /** Ricarica l'utente dal database (fonte di verità), non fidarsi solo del contenuto del cookie. */
