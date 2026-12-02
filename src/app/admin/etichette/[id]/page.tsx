@@ -60,8 +60,9 @@ export default async function AdminLabelPage({ params }: { params: Promise<{ id:
         </div>
 
         <div className="label-box" style={{ marginTop: 18 }}>
-          <div className="label-head">Destinatario</div>
+          <div className="label-head">{order.pudoId ? "Destinatario · ritiro in punto BRT" : "Destinatario"}</div>
           <div style={{ fontSize: 20, fontWeight: 700 }}>{order.shipName}</div>
+          {order.pudoName ? <div style={{ fontSize: 16, fontWeight: 600 }}>{order.pudoName}</div> : null}
           <div style={{ fontSize: 16 }}>
             {order.shipStreet}
             <br />

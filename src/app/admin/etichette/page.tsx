@@ -44,7 +44,7 @@ export default async function AdminLabelsPage() {
                 <td>{o.createdAt.toLocaleDateString("it-IT")}</td>
                 <td>{o.shipName}</td>
                 <td>
-                  {o.shipCity} ({o.shipProvince})
+                  {o.pudoName ? `Ritiro: ${o.pudoName}` : `${o.shipCity} (${o.shipProvince})`}
                 </td>
                 <td>
                   <span className="badge-status">{o.status}</span>

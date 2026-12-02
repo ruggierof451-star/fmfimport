@@ -137,6 +137,7 @@ export interface BrtLabelResult {
   labelPdf: Buffer;
   numericRef: number;
   alphanumericRef: string;
+  weightKg: number;
 }
 
 /**
@@ -163,6 +164,13 @@ export async function createBrtShipment(order: OrderWithItems): Promise<BrtLabel
   const customerEmail =
     order.guestEmail ?? (order.userId ? (await prisma.user.findUnique({ where: { id: order.userId }, select: { email: true } }))?.email : null) ?? undefined;
 
+  // Consegna a un punto di ritiro BRT (PUDO/locker) invece che a domicilio: richiede il
+  // codice servizio "Direct to Shop" e, sempre secondo BRT, almeno email o cellulare del
+  // destinatario per gli alert (qui sempre l'email: la si raccoglie sempre al checkout).
+  if (order.pudoId && !customerEmail) {
+    throw new BrtError("Spedizione a un punto di ritiro ma senza email del cliente: impossibile attivare gli alert richiesti da BRT.");
+  }
+
   const body = {
     account: { userID: cfg.userId, password: cfg.password },
     createData: {
@@ -180,8 +188,16 @@ export async function createBrtShipment(order: OrderWithItems): Promise<BrtLabel
       consigneeTelephone: truncate(order.shipPhone || "", 16),
       consigneeEMail: truncate(customerEmail || "", 70),
       consigneeMobilePhoneNumber: "",
-      isAlertRequired: customerEmail ? "1" : "0",
-      ...(cfg.pricingConditionCode ? { pricingConditionCode: cfg.pricingConditionCode } : {}),
+      isAlertRequired: order.pudoId ? "1" : customerEmail ? "1" : "0",
+      // Il codice tariffa PUDO (per voi "311", solo sull'account di produzione: sul test
+      // dà errore perché non assegnato lì) va impostato con BRT_PUDO_PRICING_CODE, mai
+      // dato per scontato — altrimenti ogni spedizione a un punto di ritiro fallirebbe sui
+      // test.
+      ...(order.pudoId
+        ? { pudoId: order.pudoId, brtServiceCode: "B11", ...(process.env.BRT_PUDO_PRICING_CODE ? { pricingConditionCode: process.env.BRT_PUDO_PRICING_CODE } : {}) }
+        : cfg.pricingConditionCode
+        ? { pricingConditionCode: cfg.pricingConditionCode }
+        : {}),
       serviceType: "",
       numericSenderReference: numericRef,
       alphanumericSenderReference: alphanumericRef,
@@ -221,6 +237,7 @@ export async function createBrtShipment(order: OrderWithItems): Promise<BrtLabel
     labelPdf: Buffer.from(label.stream, "base64"),
     numericRef,
     alphanumericRef,
+    weightKg: weightKG,
   };
 }
 

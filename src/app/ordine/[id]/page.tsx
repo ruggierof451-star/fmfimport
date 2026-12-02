@@ -6,6 +6,7 @@ import { prisma } from "@/lib/prisma";
 import { formatEuro } from "@/lib/pricing";
 import { syncOrderPaymentFromStripe } from "@/lib/order-payment";
 import { getSession } from "@/lib/auth";
+import { trackingUrlFor } from "@/lib/tracking-url";
 
 // Pagina personale o di servizio: fuori da Google.
 export const metadata = { title: "Ordine confermato", robots: { index: false, follow: false } };
@@ -68,6 +69,11 @@ export default async function OrderConfirmationPage({ params }: { params: Promis
               </div>
             ))}
           </div>
+          {order.trackingNumber && trackingUrlFor(order.trackingCarrier, order.trackingNumber) ? (
+            <a className="btn btn-line" href={trackingUrlFor(order.trackingCarrier, order.trackingNumber)!} target="_blank" rel="noreferrer">
+              Traccia la spedizione ({order.trackingCarrier} {order.trackingNumber})
+            </a>
+          ) : null}
           <div style={{ display: "flex", flexDirection: "column", gap: 8, width: "100%" }}>
             {order.items.map((item) => (
               <div key={item.id} className="r" style={{ display: "flex", justifyContent: "space-between", fontSize: 14 }}>

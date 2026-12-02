@@ -8,6 +8,8 @@ import { CouponField } from "@/components/coupon-field";
 import { formatEuro } from "@/lib/pricing";
 import { ITALIAN_PROVINCES } from "@/lib/italian-provinces";
 import { isNewsletterSubscribedAction } from "@/lib/newsletter-actions";
+import { PudoPicker } from "@/components/pudo-picker";
+import type { PudoPoint } from "@/lib/brt-pudo";
 
 type Errors = Record<string, string>;
 
@@ -50,6 +52,8 @@ export function CheckoutForm({
   const [postalCode, setPostalCode] = useState(prefill?.postalCode ?? "");
   const [city, setCity] = useState(prefill?.city ?? "");
   const [province, setProvince] = useState(prefill?.province ?? "");
+  const [deliveryMethod, setDeliveryMethod] = useState<"HOME" | "PUDO">("HOME");
+  const [selectedPudo, setSelectedPudo] = useState<PudoPoint | null>(null);
   const [wantsInvoice, setWantsInvoice] = useState(false);
   const [companyName, setCompanyName] = useState(prefill?.companyName ?? "");
   const [vatNumber, setVatNumber] = useState(prefill?.vatNumber ?? "");
@@ -107,12 +111,16 @@ export function CheckoutForm({
     if (`${firstName.trim()} ${lastName.trim()}`.trim().length > 35) {
       e.cognome = "Nome e cognome insieme non possono superare 35 caratteri.";
     }
-    if (!street.trim()) e.indirizzo = "Campo obbligatorio.";
-    else if (street.trim().length > 35) e.indirizzo = "Indirizzo troppo lungo (massimo 35 caratteri).";
-    if (!/^\d{5}$/.test(postalCode.trim())) e.cap = "CAP non valido (5 cifre).";
-    if (!city.trim()) e.citta = "Campo obbligatorio.";
-    else if (city.trim().length > 35) e.citta = "Nome città troppo lungo (massimo 35 caratteri).";
-    if (!province.trim()) e.prov = "Campo obbligatorio.";
+    if (deliveryMethod === "PUDO") {
+      if (!selectedPudo) e.pudo = "Scegli un punto di ritiro.";
+    } else {
+      if (!street.trim()) e.indirizzo = "Campo obbligatorio.";
+      else if (street.trim().length > 35) e.indirizzo = "Indirizzo troppo lungo (massimo 35 caratteri).";
+      if (!/^\d{5}$/.test(postalCode.trim())) e.cap = "CAP non valido (5 cifre).";
+      if (!city.trim()) e.citta = "Campo obbligatorio.";
+      else if (city.trim().length > 35) e.citta = "Nome città troppo lungo (massimo 35 caratteri).";
+      if (!province.trim()) e.prov = "Campo obbligatorio.";
+    }
     if (wantsInvoice) {
       if (!companyName.trim()) e.rs = "Campo obbligatorio per la fattura.";
       if (!vatNumber.trim()) e.piva = "Campo obbligatorio per la fattura.";
@@ -129,6 +137,20 @@ export function CheckoutForm({
 
     setSubmitting(true);
     setServerError("");
+    // Per il ritiro in un punto BRT l'indirizzo di spedizione è quello del punto scelto,
+    // non quello digitato dal cliente (che serve solo a cercare i punti vicini).
+    const shipping =
+      deliveryMethod === "PUDO" && selectedPudo
+        ? {
+            firstName,
+            lastName,
+            street: `${selectedPudo.street} ${selectedPudo.streetNumber}`.trim(),
+            postalCode: selectedPudo.zipCode,
+            city: selectedPudo.city,
+            province: selectedPudo.province,
+            country: "IT",
+          }
+        : { firstName, lastName, street, postalCode, city, province, country: "IT" };
     try {
       const res = await fetch("/api/checkout", {
         method: "POST",
@@ -136,7 +158,8 @@ export function CheckoutForm({
         body: JSON.stringify({
           items,
           contact: { email, phone },
-          shipping: { firstName, lastName, street, postalCode, city, province, country: "IT" },
+          shipping,
+          pudo: deliveryMethod === "PUDO" && selectedPudo ? { pudoId: selectedPudo.pudoId, pudoName: selectedPudo.name } : undefined,
           invoice: wantsInvoice ? { requested: true, companyName, vatNumber, sdiCode } : { requested: false },
           paymentMethod: payment,
           acceptedTerms: true,
@@ -220,33 +243,67 @@ export function CheckoutForm({
               <Field label="Cognome" error={errors.cognome} htmlFor="cognome">
                 <input id="cognome" className={`in ${errors.cognome ? "bad" : ""}`} maxLength={34} value={lastName} onChange={(e) => setLastName(e.target.value)} autoComplete="family-name" />
               </Field>
-              <Field label="Indirizzo e numero civico" full error={errors.indirizzo} htmlFor="indirizzo">
-                <input id="indirizzo" className={`in ${errors.indirizzo ? "bad" : ""}`} maxLength={35} value={street} onChange={(e) => setStreet(e.target.value)} autoComplete="street-address" />
-              </Field>
-              <Field label="CAP" error={errors.cap} htmlFor="cap">
-                <input
-                  id="cap"
-                  className={`in ${errors.cap ? "bad" : ""}`}
-                  inputMode="numeric"
-                  maxLength={5}
-                  value={postalCode}
-                  onChange={(e) => setPostalCode(e.target.value.replace(/\D/g, ""))}
-                  autoComplete="postal-code"
-                />
-              </Field>
-              <Field label="Città" error={errors.citta} htmlFor="citta">
-                <input id="citta" className={`in ${errors.citta ? "bad" : ""}`} maxLength={35} value={city} onChange={(e) => setCity(e.target.value)} autoComplete="address-level2" />
-              </Field>
-              <Field label="Provincia" error={errors.prov} htmlFor="prov">
-                <select id="prov" className={`in ${errors.prov ? "bad" : ""}`} value={province} onChange={(e) => setProvince(e.target.value)} autoComplete="address-level1">
-                  <option value="">Seleziona…</option>
-                  {ITALIAN_PROVINCES.map((p) => (
-                    <option key={p.sigla} value={p.sigla}>
-                      {p.name} ({p.sigla})
-                    </option>
-                  ))}
-                </select>
-              </Field>
+              <div className="fl full" style={{ gap: 8 }}>
+                <span>Come vuoi ricevere l&apos;ordine?</span>
+                <div className="seg" style={{ background: "var(--soft)", alignSelf: "flex-start" }} role="tablist">
+                  <button
+                    type="button"
+                    role="tab"
+                    className={deliveryMethod === "HOME" ? "on" : undefined}
+                    onClick={() => setDeliveryMethod("HOME")}
+                  >
+                    Consegna a domicilio
+                  </button>
+                  <button
+                    type="button"
+                    role="tab"
+                    className={deliveryMethod === "PUDO" ? "on" : undefined}
+                    onClick={() => setDeliveryMethod("PUDO")}
+                  >
+                    Ritira in un punto BRT
+                  </button>
+                </div>
+              </div>
+              {deliveryMethod === "PUDO" ? (
+                <div className="full" style={{ display: "flex", flexDirection: "column", gap: 8 }}>
+                  <PudoPicker defaultCity={city} defaultZip={postalCode} selected={selectedPudo} onSelect={setSelectedPudo} />
+                  {errors.pudo ? (
+                    <span className="err" style={{ fontSize: 13 }}>
+                      {errors.pudo}
+                    </span>
+                  ) : null}
+                </div>
+              ) : (
+                <>
+                  <Field label="Indirizzo e numero civico" full error={errors.indirizzo} htmlFor="indirizzo">
+                    <input id="indirizzo" className={`in ${errors.indirizzo ? "bad" : ""}`} maxLength={35} value={street} onChange={(e) => setStreet(e.target.value)} autoComplete="street-address" />
+                  </Field>
+                  <Field label="CAP" error={errors.cap} htmlFor="cap">
+                    <input
+                      id="cap"
+                      className={`in ${errors.cap ? "bad" : ""}`}
+                      inputMode="numeric"
+                      maxLength={5}
+                      value={postalCode}
+                      onChange={(e) => setPostalCode(e.target.value.replace(/\D/g, ""))}
+                      autoComplete="postal-code"
+                    />
+                  </Field>
+                  <Field label="Città" error={errors.citta} htmlFor="citta">
+                    <input id="citta" className={`in ${errors.citta ? "bad" : ""}`} maxLength={35} value={city} onChange={(e) => setCity(e.target.value)} autoComplete="address-level2" />
+                  </Field>
+                  <Field label="Provincia" error={errors.prov} htmlFor="prov">
+                    <select id="prov" className={`in ${errors.prov ? "bad" : ""}`} value={province} onChange={(e) => setProvince(e.target.value)} autoComplete="address-level1">
+                      <option value="">Seleziona…</option>
+                      {ITALIAN_PROVINCES.map((p) => (
+                        <option key={p.sigla} value={p.sigla}>
+                          {p.name} ({p.sigla})
+                        </option>
+                      ))}
+                    </select>
+                  </Field>
+                </>
+              )}
               <label className="fl" htmlFor="paese">
                 Paese
                 <select className="in" id="paese" disabled>

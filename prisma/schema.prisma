@@ -435,6 +435,16 @@ model Order {
   /// Quando la spedizione è stata confermata (resa visibile alla filiale). Null = non ancora
   /// confermata: la spedizione può ancora essere cancellata e rigenerata.
   brtConfirmedAt       DateTime?
+  /// Peso (kg) dichiarato a BRT al momento della creazione: usato nel foglio di fine
+  /// giornata, così riflette quanto comunicato a BRT anche se i pesi prodotto cambiano dopo.
+  brtWeightKg          Float?
+
+  /// Punto di ritiro BRT (PUDO/locker) scelto al checkout invece della consegna a domicilio.
+  /// Quando valorizzato, l'indirizzo di spedizione (shipStreet/shipCity/...) è quello del
+  /// punto di ritiro, non quello del cliente: il cliente resta comunque il destinatario.
+  pudoId   String?
+  /// Nome del punto di ritiro, solo per mostrarlo subito senza richiamare l'API PUDO.
+  pudoName String?
 
   items         OrderItem[]
   statusHistory OrderStatusHistory[]
