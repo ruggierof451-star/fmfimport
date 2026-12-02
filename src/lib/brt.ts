@@ -154,7 +154,9 @@ export async function createBrtShipment(order: OrderWithItems): Promise<BrtLabel
       `Il collo pesa ${weightKG} kg, oltre il limite di ${MAX_SINGLE_PARCEL_KG} kg per una singola spedizione: va gestito a mano con BRT (più colli), non è ancora supportato qui.`
     );
   }
-  const numericRef = Date.now();
+  // In secondi, non millisecondi: il campo nel database è un intero a 32 bit (max
+  // ~2,1 miliardi) e Date.now() in millisecondi lo supera già oggi.
+  const numericRef = Math.floor(Date.now() / 1000);
   const alphanumericRef = brtAlphanumericRefFor(order.orderNumber);
   // Gli ordini di clienti loggati non salvano guestEmail (solo quelli da ospite): senza
   // questo recupero, BRT non manderebbe l'alert di consegna alla maggioranza dei clienti.
