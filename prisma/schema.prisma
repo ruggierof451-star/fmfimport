@@ -150,6 +150,9 @@ model Product {
   // Regime IVA: decide come si calcola il prezzo automatico dal costo (vedi autoPriceCents).
   // I prodotti importati da Toreca sono sempre in regime ordinario.
   vatRegime         VatRegime        @default(ORDINARY)
+  // true = prezzo fissato a mano dall'admin: NON si ricalcola dal costo (né al salvataggio
+  // né nel ricalcolo in blocco).
+  priceManual       Boolean          @default(false)
 
   // Disponibilità
   stockQty            Int? // null = disponibilità non tracciata, 0 = esaurito, >0 = quantità nota
