@@ -30,6 +30,18 @@ h1,h2,h3{font-family:var(--f-display);font-weight:500;text-wrap:balance;margin:0
 .topbar{background:#000;color:#fff;font-size:13px}
 .topbar .wrap{display:flex;flex-wrap:wrap;gap:4px 28px;justify-content:center;padding-block:8px}
 .topbar b{color:#fff;font-weight:600}
+/* Topbar natalizia: sfondo verde-rosso sobrio e piccoli fiocchi ai lati del testo. */
+.topbar.xmas{background:linear-gradient(90deg,#7b1113,#9c1b1e 35%,#14532d 65%,#0f3d22)}
+.topbar.xmas .xflake{opacity:.85;margin:0 2px}
+
+/* Nevicata natalizia: fiocchi che cadono dall'alto. Solo CSS, non riceve i clic. */
+.snow{position:fixed;inset:0;pointer-events:none;overflow:hidden;z-index:40}
+.snow .flake{position:absolute;top:-24px;color:#fff;line-height:1;will-change:transform;animation-name:snowfall;animation-timing-function:linear;animation-iteration-count:infinite;text-shadow:0 1px 2px rgba(0,0,0,.15)}
+@keyframes snowfall{
+  0%{transform:translate3d(0,-10px,0) rotate(0deg)}
+  100%{transform:translate3d(14px,102vh,0) rotate(220deg)}
+}
+@media (prefers-reduced-motion:reduce){.snow{display:none}}
 header.site{background:#fff;color:var(--ink);border-bottom:1px solid var(--line)}
 .hrow{display:flex;align-items:center;gap:16px;padding-block:14px;flex-wrap:wrap}
 .logo{flex:none;display:inline-flex;align-items:baseline;gap:10px;padding:0;background:none;text-decoration:none;line-height:1}
@@ -201,7 +213,13 @@ main.page{padding-block:36px 72px;display:flex;flex-direction:column;gap:60px}
 
 /* Product grid + card — niente bordi */
 .grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(215px,1fr));gap:30px 18px}
-@media (min-width:1100px){.grid.row5{grid-template-columns:repeat(5,minmax(0,1fr))}}
+/* Griglia home a 6 schede: righe sempre piene a ogni larghezza (telefono 2, tablet 3,
+   desktop 6 — tutti divisori di 6, niente celle vuote a destra). I breakpoint sono scritti
+   su .grid.row6 a ogni soglia così la specificità resta uniforme e la regola mobile
+   generica .grid non prevale (né viceversa). */
+.grid.row6{grid-template-columns:repeat(2,minmax(0,1fr))}
+@media (min-width:641px){.grid.row6{grid-template-columns:repeat(3,minmax(0,1fr))}}
+@media (min-width:1100px){.grid.row6{grid-template-columns:repeat(6,minmax(0,1fr))}}
 /* content-visibility: le schede fuori dallo schermo non vengono disegnate finché non ci
    si avvicina scorrendo → prima apertura più rapida e scroll più fluido sulle liste lunghe.
    contain-intrinsic-size riserva lo spazio così la barra di scorrimento non "salta". */

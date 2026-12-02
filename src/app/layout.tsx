@@ -5,6 +5,7 @@ import { WishlistProvider } from "@/components/wishlist-context";
 import { CartDrawer } from "@/components/cart-drawer";
 import { Toast } from "@/components/toast";
 import { CookieConsent } from "@/components/cookie-consent";
+import { HolidaySnow } from "@/components/holiday-snow";
 import { Analytics } from "@vercel/analytics/next";
 import { after } from "next/server";
 import { maybeProcessQueue } from "@/lib/marketing-engine";
@@ -54,6 +55,7 @@ export default function RootLayout({ children }: { children: React.ReactNode }) 
         <CartProvider>
           <WishlistProvider>
           <div id="app">{children}</div>
+          <HolidaySnow />
           <CartDrawer />
           <Toast />
           <CookieConsent />
