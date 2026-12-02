@@ -1,0 +1,230 @@
+import { prisma } from "@/lib/prisma";
+import type { Order, OrderItem } from "@/generated/prisma";
+
+/**
+ * Integrazione con le API REST BRT (corriere) per la generazione delle etichette di
+ * spedizione. Documentazione BRT: Shipment CREATE/CONFIRM/DELETE, account in modalità
+ * "Conferma Esplicita" — ogni spedizione va quindi creata (CREATE) e poi, non prima di 5
+ * minuti, confermata (CONFIRM) perché arrivi davvero alla filiale; finché non è confermata
+ * può ancora essere cancellata (DELETE) e rigenerata (per correggere un errore).
+ *
+ * Copre solo la consegna standard a domicilio (nessun PUDO/locker per ora).
+ */
+
+const BRT_ENDPOINT = process.env.BRT_ENDPOINT || "https://api.brt.it";
+const CONFIRM_DELAY_MS = 5 * 60 * 1000; // la CONFIRM è accettata solo 5 minuti dopo la CREATE
+
+/** Peso stimato (grammi) per un articolo senza peso impostato: approssimazione finché
+ * l'admin non compila il peso reale sulla scheda prodotto. */
+const DEFAULT_ITEM_WEIGHT_GRAMS = 300;
+/** Peso stimato per una variante (es. "busta singola"): le varianti non hanno un campo
+ * peso proprio, quindi si usa una stima più leggera del prodotto principale. */
+const DEFAULT_VARIANT_WEIGHT_GRAMS = 60;
+
+function brtConfig() {
+  const userId = process.env.BRT_USER_ID;
+  const password = process.env.BRT_PASSWORD;
+  const departureDepot = process.env.BRT_DEPARTURE_DEPOT;
+  const senderCustomerCode = process.env.BRT_SENDER_CUSTOMER_CODE || userId;
+  if (!userId || !password || !departureDepot) return null;
+  return {
+    userId,
+    password,
+    departureDepot: Number(departureDepot),
+    senderCustomerCode: Number(senderCustomerCode),
+    network: process.env.BRT_NETWORK ?? " ",
+    pricingConditionCode: process.env.BRT_PRICING_CONDITION_CODE || undefined,
+  };
+}
+
+export function isBrtConfigured(): boolean {
+  return brtConfig() !== null;
+}
+
+export class BrtError extends Error {
+  constructor(message: string, public code?: number) {
+    super(message);
+    this.name = "BrtError";
+  }
+}
+
+interface BrtExecutionMessage {
+  code: number;
+  severity: "INFO" | "WARNING" | "ERROR" | string;
+  codeDesc?: string;
+  message?: string;
+}
+
+async function callBrt<T>(path: string, method: "POST" | "PUT", body: unknown): Promise<T> {
+  const res = await fetch(`${BRT_ENDPOINT}${path}`, {
+    method,
+    headers: { accept: "application/json", "content-type": "application/json" },
+    body: JSON.stringify(body),
+  });
+  const json = (await res.json().catch(() => null)) as T | null;
+  if (!res.ok || !json) {
+    throw new BrtError(`BRT ha risposto con errore HTTP ${res.status}.`);
+  }
+  return json;
+}
+
+function checkExecutionMessage(msg: BrtExecutionMessage | undefined, fallback: string) {
+  if (!msg) throw new BrtError(fallback);
+  if (msg.code < 0) throw new BrtError(msg.message || msg.codeDesc || fallback, msg.code);
+}
+
+/** Riferimento alfanumerico BRT per un ordine: deriva dal numero ordine (tolti i trattini),
+ * entro il limite di 15 caratteri richiesto da BRT. */
+export function brtAlphanumericRefFor(orderNumber: string): string {
+  return orderNumber.replace(/[^A-Za-z0-9]/g, "").slice(-15);
+}
+
+type OrderWithItems = Order & { items: OrderItem[] };
+
+/** Peso totale del collo (kg), calcolato dagli articoli dell'ordine; usa una stima quando il
+ * prodotto non ha ancora un peso impostato. Minimo 0,1 kg richiesto da BRT. */
+async function computeWeightKg(items: OrderItem[]): Promise<number> {
+  const productIds = [...new Set(items.filter((i) => !i.variantId).map((i) => i.productId).filter((x): x is string => !!x))];
+  const products = productIds.length
+    ? await prisma.product.findMany({ where: { id: { in: productIds } }, select: { id: true, weightGrams: true } })
+    : [];
+  const weightById = new Map(products.map((p) => [p.id, p.weightGrams]));
+
+  let grams = 0;
+  for (const item of items) {
+    const unitGrams = item.variantId
+      ? DEFAULT_VARIANT_WEIGHT_GRAMS
+      : (item.productId && weightById.get(item.productId)) || DEFAULT_ITEM_WEIGHT_GRAMS;
+    grams += unitGrams * item.quantity;
+  }
+  return Math.max(0.1, Math.round(grams) / 1000);
+}
+
+export interface BrtLabelResult {
+  parcelId: string;
+  trackingByParcelId: string;
+  labelPdf: Buffer;
+  numericRef: number;
+  alphanumericRef: string;
+}
+
+/**
+ * Crea la spedizione su BRT (Shipment CREATE) e richiede subito l'etichetta in PDF.
+ * In modalità "Conferma Esplicita" la spedizione non è ancora visibile alla filiale: va
+ * confermata con confirmBrtShipment non prima di 5 minuti.
+ */
+export async function createBrtShipment(order: OrderWithItems): Promise<BrtLabelResult> {
+  const cfg = brtConfig();
+  if (!cfg) throw new BrtError("Credenziali BRT non configurate (variabili d'ambiente mancanti).");
+
+  const weightKG = await computeWeightKg(order.items);
+  const numericRef = Date.now();
+  const alphanumericRef = brtAlphanumericRefFor(order.orderNumber);
+  const customerEmail = order.guestEmail ?? undefined;
+
+  const body = {
+    account: { userID: cfg.userId, password: cfg.password },
+    createData: {
+      network: cfg.network,
+      departureDepot: cfg.departureDepot,
+      senderCustomerCode: cfg.senderCustomerCode,
+      deliveryFreightTypeCode: "DAP",
+      consigneeCompanyName: order.shipName,
+      consigneeAddress: order.shipStreet,
+      consigneeZIPCode: order.shipPostal,
+      consigneeCity: order.shipCity,
+      consigneeProvinceAbbreviation: order.shipProvince,
+      consigneeCountryAbbreviationISOAlpha2: order.shipCountry || "IT",
+      consigneeContactName: order.shipName,
+      consigneeTelephone: order.shipPhone || "",
+      consigneeEMail: customerEmail || "",
+      consigneeMobilePhoneNumber: "",
+      isAlertRequired: customerEmail ? "1" : "0",
+      ...(cfg.pricingConditionCode ? { pricingConditionCode: cfg.pricingConditionCode } : {}),
+      serviceType: "",
+      numericSenderReference: numericRef,
+      alphanumericSenderReference: alphanumericRef,
+      numberOfParcels: 1,
+      weightKG,
+      isCODMandatory: "0",
+    },
+    isLabelRequired: 1,
+    labelParameters: {
+      outputType: "PDF",
+      offsetX: 0,
+      offsetY: 0,
+      isBorderRequired: "1",
+      isLogoRequired: "1",
+      isBarcodeControlRowRequired: "0",
+    },
+  };
+
+  const json = await callBrt<{
+    createResponse?: {
+      executionMessage?: BrtExecutionMessage;
+      labels?: { label?: BrtLabel[] } | BrtLabel[];
+    };
+  }>("/rest/v1/shipments/shipment", "POST", body);
+
+  const createResponse = json.createResponse;
+  checkExecutionMessage(createResponse?.executionMessage, "BRT non ha restituito un esito per la spedizione.");
+
+  const labelsRaw = createResponse?.labels;
+  const labels: BrtLabel[] = Array.isArray(labelsRaw) ? labelsRaw : labelsRaw?.label ?? [];
+  const label = labels[0];
+  if (!label?.stream) throw new BrtError("BRT non ha restituito l'etichetta nella risposta.");
+
+  return {
+    parcelId: label.parcelID,
+    trackingByParcelId: label.trackingByParcelID,
+    labelPdf: Buffer.from(label.stream, "base64"),
+    numericRef,
+    alphanumericRef,
+  };
+}
+
+interface BrtLabel {
+  parcelID: string;
+  trackingByParcelID: string;
+  stream: string;
+}
+
+/** Conferma una spedizione creata in precedenza, rendendola visibile alla filiale BRT. */
+export async function confirmBrtShipment(order: Pick<Order, "brtNumericRef" | "brtAlphanumericRef">): Promise<void> {
+  const cfg = brtConfig();
+  if (!cfg) throw new BrtError("Credenziali BRT non configurate.");
+  if (!order.brtNumericRef || !order.brtAlphanumericRef) throw new BrtError("Spedizione BRT non ancora creata per questo ordine.");
+
+  const json = await callBrt<{ confirmResponse?: { executionMessage?: BrtExecutionMessage } }>("/rest/v1/shipments/shipment", "PUT", {
+    account: { userID: cfg.userId, password: cfg.password },
+    confirmData: {
+      senderCustomerCode: cfg.senderCustomerCode,
+      numericSenderReference: order.brtNumericRef,
+      alphanumericSenderReference: order.brtAlphanumericRef,
+    },
+  });
+  checkExecutionMessage(json.confirmResponse?.executionMessage, "BRT non ha restituito un esito per la conferma.");
+}
+
+/** Cancella una spedizione creata ma non ancora confermata (per correggerla e rigenerarla). */
+export async function deleteBrtShipment(order: Pick<Order, "brtNumericRef" | "brtAlphanumericRef">): Promise<void> {
+  const cfg = brtConfig();
+  if (!cfg) throw new BrtError("Credenziali BRT non configurate.");
+  if (!order.brtNumericRef || !order.brtAlphanumericRef) throw new BrtError("Spedizione BRT non ancora creata per questo ordine.");
+
+  const json = await callBrt<{ deleteResponse?: { executionMessage?: BrtExecutionMessage } }>("/rest/v1/shipments/delete", "PUT", {
+    account: { userID: cfg.userId, password: cfg.password },
+    deleteData: {
+      senderCustomerCode: cfg.senderCustomerCode,
+      numericSenderReference: order.brtNumericRef,
+      alphanumericSenderReference: order.brtAlphanumericRef,
+    },
+  });
+  checkExecutionMessage(json.deleteResponse?.executionMessage, "BRT non ha restituito un esito per la cancellazione.");
+}
+
+/** true se sono passati almeno 5 minuti dalla creazione: solo allora BRT accetta sia la
+ * CONFIRM sia la DELETE (prima risponde "in elaborazione, riprova"). */
+export function canActOnBrtShipment(brtCreatedAt: Date | null): boolean {
+  return !!brtCreatedAt && Date.now() - brtCreatedAt.getTime() >= CONFIRM_DELAY_MS;
+}

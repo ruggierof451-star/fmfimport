@@ -93,6 +93,7 @@ const productUpdateSchema = z.object({
   published: z.boolean(),
   noWrapPriceCents: z.number().int().min(0).nullable().optional(),
   damagedPriceCents: z.number().int().min(0).nullable().optional(),
+  weightGrams: z.number().int().min(0).nullable().optional(),
   variants: variantsSchema.optional(),
   resellerTiers: resellerTiersSchema.optional(),
 });
@@ -120,6 +121,7 @@ const FIELD_LABELS: Record<string, string> = {
   published: "Pubblicato",
   noWrapPriceCents: "Prezzo senza pellicola (centesimi)",
   damagedPriceCents: "Prezzo danneggiato (centesimi)",
+  weightGrams: "Peso (grammi)",
 };
 
 function slugify(name: string): string {
@@ -153,6 +155,7 @@ const productCreateSchema = z.object({
   preorderReleaseInfo: z.string().nullable().optional(),
   noWrapPriceCents: z.number().int().min(0).nullable().optional(),
   damagedPriceCents: z.number().int().min(0).nullable().optional(),
+  weightGrams: z.number().int().min(0).nullable().optional(),
   variants: variantsSchema.optional(),
   resellerTiers: resellerTiersSchema.optional(),
 });
@@ -204,6 +207,7 @@ export async function createProductAction(input: z.infer<typeof productCreateSch
       resellerPriceCents: data.resellerPriceCents,
       noWrapPriceCents: data.noWrapPriceCents,
       damagedPriceCents: data.damagedPriceCents,
+      weightGrams: data.weightGrams,
       supplierCostCents: data.supplierCostCents,
       costIsEstimated: data.supplierCostCents == null,
       stockQty: data.stockQty,
@@ -436,6 +440,7 @@ export async function updateProductAction(input: ProductUpdateInput): Promise<{ 
         resellerPriceCents: data.resellerPriceCents,
         noWrapPriceCents: data.noWrapPriceCents,
         damagedPriceCents: data.damagedPriceCents,
+        weightGrams: data.weightGrams,
         supplierCostCents: data.supplierCostCents,
         stockQty: data.stockQty,
         stockLastCheckedAt: new Date(),
