@@ -82,11 +82,10 @@ export function CartDrawer() {
               />
             ) : null}
             {quote.totals.hasImportShipment ? (
-              <div className="muted" style={{ fontSize: 13 }}>
-                {quote.totals.importShippingFree
-                  ? "Spedizione su ordinazione gratuita (ordine ≥ €300) 🎉"
-                  : `I prodotti su ordinazione viaggiano in una spedizione a parte (${formatEuro(quote.totals.importShippingCents)}). Gratuita sopra €300.`}
-              </div>
+              <ImportShipBar
+                importSubtotalCents={quote.totals.importSubtotalCents}
+                importShippingFree={quote.totals.importShippingFree}
+              />
             ) : null}
             <CouponField />
             <div className="sum" style={{ padding: 0, border: 0 }}>
@@ -121,6 +120,25 @@ export function ShipBar({ missing, pct }: { missing: number; pct: number }) {
         <>Ti mancano <b>{formatEuro(missing)}</b> per la spedizione gratuita</>
       ) : (
         <b className="ok">Spedizione gratuita sbloccata</b>
+      )}
+      <div className="bar" role="progressbar" aria-valuemin={0} aria-valuemax={100} aria-valuenow={Math.round(pct)}>
+        <i style={{ width: `${pct}%` }} />
+      </div>
+    </div>
+  );
+}
+
+const IMPORT_FREE_THRESHOLD = 30000; // €300
+
+export function ImportShipBar({ importSubtotalCents, importShippingFree }: { importSubtotalCents: number; importShippingFree: boolean }) {
+  const missing = Math.max(0, IMPORT_FREE_THRESHOLD - importSubtotalCents);
+  const pct = Math.min(100, (importSubtotalCents / IMPORT_FREE_THRESHOLD) * 100);
+  return (
+    <div style={{ display: "flex", flexDirection: "column", gap: 6, fontSize: 14 }}>
+      {importShippingFree ? (
+        <b className="ok">Spedizione su ordinazione gratuita 🎉</b>
+      ) : (
+        <>Ti mancano <b>{formatEuro(missing)}</b> per la spedizione import gratuita (€300)</>
       )}
       <div className="bar" role="progressbar" aria-valuemin={0} aria-valuemax={100} aria-valuenow={Math.round(pct)}>
         <i style={{ width: `${pct}%` }} />
