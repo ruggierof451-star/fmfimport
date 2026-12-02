@@ -272,7 +272,7 @@ model PricingSettings {
   // la quota IVA mostrata in fattura; non cambia il totale pagato.
   invoiceVatRateBps     Int     @default(2200) // 22,00%
   freeShippingThresholdCents Int @default(20000) // 200,00 €
-  standardShippingFeeCents   Int @default(790) // 7,90 €
+  standardShippingFeeCents   Int @default(600) // 6,00 €
   /// Spedizione fissa per i prodotti "su ordinazione" (Product.onOrder = importazione, non
   /// in magazzino): spediscono a parte, non beneficiano mai della soglia gratuita.
   importShippingFeeCents     Int @default(1800) // 18,00 €

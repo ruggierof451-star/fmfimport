@@ -93,10 +93,20 @@ export function hasSellablePrice(
 export interface ShippingRules {
   freeShippingThresholdCents: number;
   standardShippingFeeCents: number;
-  /** "Spese di importazione": quota una tantum per ordine che contiene almeno un prodotto
-   * su ordinazione (costo per farlo arrivare a noi). Si somma alla spedizione standard e si
-   * azzera sopra la soglia di spedizione gratuita. */
-  importShippingFeeCents: number;
+}
+
+/** Spese di importazione a scaglioni di peso (solo prodotti su ordinazione): si sommano
+ * alla spedizione standard. Oltre l'ultimo scaglione vale l'ultimo importo. */
+export const IMPORT_FEE_TIERS = [
+  { maxGrams: 2000, cents: 1200 },
+  { maxGrams: 5000, cents: 1600 },
+  { maxGrams: 10000, cents: 2100 },
+];
+/** Peso usato per un prodotto di cui non è stato inserito il peso. */
+export const DEFAULT_WEIGHT_GRAMS = 500;
+
+export function importFeeForWeight(grams: number): number {
+  return (IMPORT_FEE_TIERS.find((t) => grams <= t.maxGrams) ?? IMPORT_FEE_TIERS[IMPORT_FEE_TIERS.length - 1]).cents;
 }
 
 export interface CartLineInput {
@@ -104,6 +114,8 @@ export interface CartLineInput {
   quantity: number;
   /** true per i prodotti "su ordinazione" (Product.onOrder). */
   isImport?: boolean;
+  /** Peso unitario in grammi (se mancante: DEFAULT_WEIGHT_GRAMS). */
+  weightGrams?: number | null;
 }
 
 export interface CartLineResult {
@@ -156,7 +168,10 @@ export function computeCartTotals(lines: CartLineInput[], shipping: ShippingRule
   const shippingCents = !hasNormalShipment ? 0 : qualifiesForFreeShipping ? 0 : shipping.standardShippingFeeCents;
   // Unica spedizione al cliente per tutto l'ordine; le spese di importazione si aggiungono una volta sola.
   const hasImportShipment = lines.some((l) => l.isImport);
-  const importFeeCents = hasImportShipment && !qualifiesForFreeShipping ? shipping.importShippingFeeCents : 0;
+  const importWeightGrams = lines
+    .filter((l) => l.isImport)
+    .reduce((sum, l) => sum + (l.weightGrams && l.weightGrams > 0 ? l.weightGrams : DEFAULT_WEIGHT_GRAMS) * l.quantity, 0);
+  const importFeeCents = hasImportShipment && !qualifiesForFreeShipping ? importFeeForWeight(importWeightGrams) : 0;
 
   return {
     lines: lineResults,
