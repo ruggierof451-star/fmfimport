@@ -130,19 +130,25 @@ function NewAddressForm({ onSaved, onCancel }: { onSaved: () => void; onCancel?:
       </label>
       <label className="fl">
         Nome e cognome destinatario
-        <input className="in" value={fullName} onChange={(e) => setFullName(e.target.value)} />
+        <input className="in" maxLength={35} value={fullName} onChange={(e) => setFullName(e.target.value)} />
       </label>
       <label className="fl">
         Indirizzo e numero civico
-        <input className="in" value={street} onChange={(e) => setStreet(e.target.value)} />
+        <input className="in" maxLength={35} value={street} onChange={(e) => setStreet(e.target.value)} />
       </label>
       <label className="fl">
         CAP
-        <input className="in" value={postalCode} onChange={(e) => setPostalCode(e.target.value)} />
+        <input
+          className="in"
+          inputMode="numeric"
+          maxLength={5}
+          value={postalCode}
+          onChange={(e) => setPostalCode(e.target.value.replace(/\D/g, ""))}
+        />
       </label>
       <label className="fl">
         Città
-        <input className="in" value={city} onChange={(e) => setCity(e.target.value)} />
+        <input className="in" maxLength={35} value={city} onChange={(e) => setCity(e.target.value)} />
       </label>
       <label className="fl">
         Provincia
@@ -157,7 +163,7 @@ function NewAddressForm({ onSaved, onCancel }: { onSaved: () => void; onCancel?:
       </label>
       <label className="fl">
         Telefono (facoltativo)
-        <input className="in" value={phone} onChange={(e) => setPhone(e.target.value)} />
+        <input className="in" maxLength={16} value={phone} onChange={(e) => setPhone(e.target.value)} />
       </label>
       <div style={{ display: "flex", gap: 8 }}>
         <button className="btn btn-dark btn-sm" type="submit" disabled={saving}>

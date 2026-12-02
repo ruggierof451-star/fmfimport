@@ -8,15 +8,17 @@ import { after } from "next/server";
 import { revokeMarketingConsent } from "@/lib/marketing";
 import { enqueueAutomation, maybeProcessQueue } from "@/lib/marketing-engine";
 
+// Lunghezze allineate ai limiti del corriere (BRT) sui campi dell'indirizzo di consegna,
+// così un indirizzo salvato in rubrica non può far fallire la spedizione più avanti.
 const addressSchema = z.object({
   label: z.string().optional(),
-  fullName: z.string().min(1, "Il nome è obbligatorio."),
-  street: z.string().min(3, "Inserisci indirizzo e numero civico."),
-  postalCode: z.string().min(3, "CAP non valido."),
-  city: z.string().min(1, "La città è obbligatoria."),
-  province: z.string().min(1, "La provincia è obbligatoria."),
+  fullName: z.string().min(1, "Il nome è obbligatorio.").max(35, "Massimo 35 caratteri."),
+  street: z.string().min(3, "Inserisci indirizzo e numero civico.").max(35, "Massimo 35 caratteri."),
+  postalCode: z.string().regex(/^\d{5}$/, "CAP non valido (5 cifre)."),
+  city: z.string().min(1, "La città è obbligatoria.").max(35, "Massimo 35 caratteri."),
+  province: z.string().length(2, "Seleziona la provincia dall'elenco."),
   country: z.string().default("IT"),
-  phone: z.string().optional(),
+  phone: z.string().max(16, "Numero di telefono troppo lungo.").optional(),
   isDefault: z.boolean().optional(),
 });
 

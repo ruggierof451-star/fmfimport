@@ -101,6 +101,18 @@ async function computeWeightKg(items: OrderItem[]): Promise<number> {
   return Math.max(0.1, Math.round(grams) / 1000);
 }
 
+/** Taglia una stringa alla lunghezza massima che BRT accetta per quel campo: ultima rete di
+ * sicurezza per ordini creati prima dei controlli lato checkout, non la validazione primaria
+ * (quella vive nel modulo di checkout/account, che blocca PRIMA di arrivare a pagare). */
+function truncate(value: string, maxLength: number): string {
+  return value.slice(0, maxLength);
+}
+
+/** Peso massimo ragionevole per UN collo fisico: oltre non ha senso dichiararlo come un
+ * unico pacco (il corriere consegna davvero un solo collo per spedizione, non supportiamo
+ * ancora lo spacchettamento in più colli). Va gestito a mano in questi casi rari. */
+const MAX_SINGLE_PARCEL_KG = 30;
+
 export interface BrtLabelResult {
   parcelId: string;
   trackingByParcelId: string;
@@ -119,9 +131,17 @@ export async function createBrtShipment(order: OrderWithItems): Promise<BrtLabel
   if (!cfg) throw new BrtError("Credenziali BRT non configurate (variabili d'ambiente mancanti).");
 
   const weightKG = await computeWeightKg(order.items);
+  if (weightKG > MAX_SINGLE_PARCEL_KG) {
+    throw new BrtError(
+      `Il collo pesa ${weightKG} kg, oltre il limite di ${MAX_SINGLE_PARCEL_KG} kg per una singola spedizione: va gestito a mano con BRT (più colli), non è ancora supportato qui.`
+    );
+  }
   const numericRef = Date.now();
   const alphanumericRef = brtAlphanumericRefFor(order.orderNumber);
-  const customerEmail = order.guestEmail ?? undefined;
+  // Gli ordini di clienti loggati non salvano guestEmail (solo quelli da ospite): senza
+  // questo recupero, BRT non manderebbe l'alert di consegna alla maggioranza dei clienti.
+  const customerEmail =
+    order.guestEmail ?? (order.userId ? (await prisma.user.findUnique({ where: { id: order.userId }, select: { email: true } }))?.email : null) ?? undefined;
 
   const body = {
     account: { userID: cfg.userId, password: cfg.password },
@@ -130,15 +150,15 @@ export async function createBrtShipment(order: OrderWithItems): Promise<BrtLabel
       departureDepot: cfg.departureDepot,
       senderCustomerCode: cfg.senderCustomerCode,
       deliveryFreightTypeCode: "DAP",
-      consigneeCompanyName: order.shipName,
-      consigneeAddress: order.shipStreet,
-      consigneeZIPCode: order.shipPostal,
-      consigneeCity: order.shipCity,
+      consigneeCompanyName: truncate(order.shipName, 70),
+      consigneeAddress: truncate(order.shipStreet, 35),
+      consigneeZIPCode: truncate(order.shipPostal, 9),
+      consigneeCity: truncate(order.shipCity, 35),
       consigneeProvinceAbbreviation: provinceAbbreviation(order.shipProvince),
       consigneeCountryAbbreviationISOAlpha2: order.shipCountry || "IT",
-      consigneeContactName: order.shipName,
-      consigneeTelephone: order.shipPhone || "",
-      consigneeEMail: customerEmail || "",
+      consigneeContactName: truncate(order.shipName, 35),
+      consigneeTelephone: truncate(order.shipPhone || "", 16),
+      consigneeEMail: truncate(customerEmail || "", 70),
       consigneeMobilePhoneNumber: "",
       isAlertRequired: customerEmail ? "1" : "0",
       ...(cfg.pricingConditionCode ? { pricingConditionCode: cfg.pricingConditionCode } : {}),

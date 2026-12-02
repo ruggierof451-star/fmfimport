@@ -70,15 +70,24 @@ export function CheckoutForm({
     );
   }
 
+  // Limiti del corriere (BRT): il modulo valida qui PRIMA di spedire, così un indirizzo
+  // troppo lungo o un CAP non valido si segnalano subito invece di far fallire la
+  // generazione dell'etichetta a ordine già pagato.
   function validate(): Errors {
     const e: Errors = {};
     if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) e.email = "Inserisci un'email valida.";
     if (phone.trim().length < 5) e.tel = "Inserisci un numero di telefono valido.";
+    else if (phone.trim().length > 16) e.tel = "Numero di telefono troppo lungo (massimo 16 caratteri).";
     if (!firstName.trim()) e.nome = "Campo obbligatorio.";
     if (!lastName.trim()) e.cognome = "Campo obbligatorio.";
+    if (`${firstName.trim()} ${lastName.trim()}`.trim().length > 35) {
+      e.cognome = "Nome e cognome insieme non possono superare 35 caratteri.";
+    }
     if (!street.trim()) e.indirizzo = "Campo obbligatorio.";
-    if (!/^\d{4,5}$/.test(postalCode.trim())) e.cap = "CAP non valido.";
+    else if (street.trim().length > 35) e.indirizzo = "Indirizzo troppo lungo (massimo 35 caratteri).";
+    if (!/^\d{5}$/.test(postalCode.trim())) e.cap = "CAP non valido (5 cifre).";
     if (!city.trim()) e.citta = "Campo obbligatorio.";
+    else if (city.trim().length > 35) e.citta = "Nome città troppo lungo (massimo 35 caratteri).";
     if (!province.trim()) e.prov = "Campo obbligatorio.";
     if (wantsInvoice) {
       if (!companyName.trim()) e.rs = "Campo obbligatorio per la fattura.";
@@ -170,7 +179,7 @@ export function CheckoutForm({
                 <input id="email" className={`in ${errors.email ? "bad" : ""}`} type="email" value={email} onChange={(e) => setEmail(e.target.value)} autoComplete="email" />
               </Field>
               <Field label="Telefono per il corriere" full error={errors.tel} htmlFor="tel">
-                <input id="tel" className={`in ${errors.tel ? "bad" : ""}`} type="tel" value={phone} onChange={(e) => setPhone(e.target.value)} autoComplete="tel" />
+                <input id="tel" className={`in ${errors.tel ? "bad" : ""}`} type="tel" maxLength={16} value={phone} onChange={(e) => setPhone(e.target.value)} autoComplete="tel" />
               </Field>
             </div>
           </section>
@@ -182,19 +191,27 @@ export function CheckoutForm({
             </div>
             <div className="form">
               <Field label="Nome" error={errors.nome} htmlFor="nome">
-                <input id="nome" className={`in ${errors.nome ? "bad" : ""}`} value={firstName} onChange={(e) => setFirstName(e.target.value)} autoComplete="given-name" />
+                <input id="nome" className={`in ${errors.nome ? "bad" : ""}`} maxLength={34} value={firstName} onChange={(e) => setFirstName(e.target.value)} autoComplete="given-name" />
               </Field>
               <Field label="Cognome" error={errors.cognome} htmlFor="cognome">
-                <input id="cognome" className={`in ${errors.cognome ? "bad" : ""}`} value={lastName} onChange={(e) => setLastName(e.target.value)} autoComplete="family-name" />
+                <input id="cognome" className={`in ${errors.cognome ? "bad" : ""}`} maxLength={34} value={lastName} onChange={(e) => setLastName(e.target.value)} autoComplete="family-name" />
               </Field>
               <Field label="Indirizzo e numero civico" full error={errors.indirizzo} htmlFor="indirizzo">
-                <input id="indirizzo" className={`in ${errors.indirizzo ? "bad" : ""}`} value={street} onChange={(e) => setStreet(e.target.value)} autoComplete="street-address" />
+                <input id="indirizzo" className={`in ${errors.indirizzo ? "bad" : ""}`} maxLength={35} value={street} onChange={(e) => setStreet(e.target.value)} autoComplete="street-address" />
               </Field>
               <Field label="CAP" error={errors.cap} htmlFor="cap">
-                <input id="cap" className={`in ${errors.cap ? "bad" : ""}`} value={postalCode} onChange={(e) => setPostalCode(e.target.value)} autoComplete="postal-code" />
+                <input
+                  id="cap"
+                  className={`in ${errors.cap ? "bad" : ""}`}
+                  inputMode="numeric"
+                  maxLength={5}
+                  value={postalCode}
+                  onChange={(e) => setPostalCode(e.target.value.replace(/\D/g, ""))}
+                  autoComplete="postal-code"
+                />
               </Field>
               <Field label="Città" error={errors.citta} htmlFor="citta">
-                <input id="citta" className={`in ${errors.citta ? "bad" : ""}`} value={city} onChange={(e) => setCity(e.target.value)} autoComplete="address-level2" />
+                <input id="citta" className={`in ${errors.citta ? "bad" : ""}`} maxLength={35} value={city} onChange={(e) => setCity(e.target.value)} autoComplete="address-level2" />
               </Field>
               <Field label="Provincia" error={errors.prov} htmlFor="prov">
                 <select id="prov" className={`in ${errors.prov ? "bad" : ""}`} value={province} onChange={(e) => setProvince(e.target.value)} autoComplete="address-level1">
