@@ -27,6 +27,18 @@ export function buildInfoPages(opts: {
           <p>
             Spedizione <b>gratuita</b> per ordini da {freeShip} in su. Sotto soglia: {shipFee}.
           </p>
+          <h3>Ordini con prodotti d&apos;importazione</h3>
+          <p>
+            Per i prodotti <b>su ordinazione</b> (in importazione, non in magazzino) alla spedizione si aggiungono
+            le <b>spese di importazione</b>, calcolate in base al peso: fino a 2 kg 12 €, da 2 a 5 kg 16 €, da 5 a
+            10 kg 21 €. Anche le spese di importazione sono gratuite sopra la soglia di spedizione gratuita.
+          </p>
+          <p>
+            Se nello stesso ordine ci sono sia prodotti d&apos;importazione sia prodotti disponibili in magazzino,
+            la spedizione verso di te è <b>unica</b>: aspettiamo di ricevere la merce ordinata in importazione e
+            spediamo tutto insieme, con un solo pacco e un solo tracking. Le spese di importazione si pagano una
+            volta sola per ordine.
+          </p>
           <h3>Tempi</h3>
           <p>
             I prodotti disponibili vengono preparati e affidati al corriere entro 1-3 giorni lavorativi dalla
