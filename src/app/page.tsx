@@ -104,7 +104,18 @@ export default async function HomePage() {
           organizationJsonLd(),
           {
             "@context": "https://schema.org",
+            "@type": "WebPage",
+            "@id": `${absoluteUrl("/")}#pagina`,
+            url: absoluteUrl("/"),
+            name: "FMF Cards — Pokémon, One Piece, Yu-Gi-Oh! e Dragon Ball sigillati",
+            isPartOf: { "@id": `${absoluteUrl("/")}#sito` },
+            primaryImageOfPage: { "@type": "ImageObject", url: absoluteUrl("/og-fmfcards.png"), width: 1200, height: 630 },
+            inLanguage: "it-IT",
+          },
+          {
+            "@context": "https://schema.org",
             "@type": "WebSite",
+            "@id": `${absoluteUrl("/")}#sito`,
             name: SITE_NAME,
             alternateName: ["FMF", "FMFCards", "fmfcards.com"],
             url: absoluteUrl("/"),
