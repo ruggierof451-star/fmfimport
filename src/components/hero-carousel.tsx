@@ -128,6 +128,7 @@ export function HeroCarousel({ slides }: { slides: HeroSlide[] }) {
               sizes="(max-width: 760px) 260px, 380px"
               unoptimized={!s.url.startsWith("/")}
               priority={i === 0}
+              loading={i === 0 ? undefined : "eager"}
             />
           </Link>
         );

@@ -18,12 +18,14 @@ export function ProductImage({
   alt,
   sizes,
   priority,
+  eager,
   main,
 }: {
   product: ArtInput & { imageUrl: string | null; slug: string };
   alt: string;
   sizes: string;
   priority?: boolean;
+  eager?: boolean;
   /**
    * Foto principale della scheda prodotto. Le foto caricate dall'admin sono già ridotte e
    * compresse al caricamento: servirle così com'è evita il passaggio dall'ottimizzatore di
@@ -44,6 +46,7 @@ export function ProductImage({
       sizes={sizes}
       quality={65}
       priority={priority}
+      eager={eager}
       unoptimized={unoptimized}
       pad={Boolean(cutoutUrl)}
     />

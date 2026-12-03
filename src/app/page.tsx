@@ -201,7 +201,7 @@ export default async function HomePage() {
               </div>
               <div className="grid row6">
                 {s.items.map((p) => (
-                  <ProductCard key={p.id} product={p} isReseller={isReseller} />
+                  <ProductCard key={p.id} product={p} isReseller={isReseller} loadMode={i === 0 ? "priority" : "eager"} />
                 ))}
               </div>
             </section>
