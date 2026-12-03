@@ -106,8 +106,8 @@ export async function CatalogPage({ listKey, searchParams }: { listKey: string; 
             {shown.length ? (
               <>
                 <div className="grid">
-                  {shown.map(({ product }) => (
-                    <ProductCard key={product.id} product={product} isReseller={isReseller} />
+                  {shown.map(({ product }, idx) => (
+                    <ProductCard key={product.id} product={product} isReseller={isReseller} loadMode={idx < 8 ? "priority" : "eager"} />
                   ))}
                 </div>
                 <div className="more">

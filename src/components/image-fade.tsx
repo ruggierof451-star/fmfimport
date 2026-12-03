@@ -15,6 +15,7 @@ export function ImageFade({
   sizes,
   quality,
   priority,
+  eager,
   unoptimized,
   pad,
 }: {
@@ -23,6 +24,8 @@ export function ImageFade({
   sizes: string;
   quality?: number;
   priority?: boolean;
+  /** Scarica subito anche fuori dallo schermo (senza il caricamento "pigro" del browser). */
+  eager?: boolean;
   unoptimized?: boolean;
   pad?: boolean;
 }) {
@@ -37,6 +40,7 @@ export function ImageFade({
         sizes={sizes}
         quality={quality}
         priority={priority}
+        loading={priority ? undefined : eager ? "eager" : "lazy"}
         unoptimized={unoptimized}
         onLoad={() => setLoaded(true)}
         style={{ objectFit: "contain", opacity: loaded ? 1 : 0, transition: "opacity .35s ease", ...(pad ? { padding: "8%" } : {}) }}

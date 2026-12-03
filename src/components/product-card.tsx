@@ -9,14 +9,23 @@ import { unitPriceCentsFor, formatEuro } from "@/lib/pricing";
 import { isOutOfStock } from "@/lib/stock";
 import { LANG_LABEL, GAME_LABEL } from "@/lib/catalog";
 
-export function ProductCard({ product, isReseller = false }: { product: Product; isReseller?: boolean }) {
+/** loadMode: "priority" = foto in cima (precaricata con precedenza); "eager" = scaricata subito anche se più in basso. */
+export function ProductCard({
+  product,
+  isReseller = false,
+  loadMode,
+}: {
+  product: Product;
+  isReseller?: boolean;
+  loadMode?: "priority" | "eager";
+}) {
   const price = unitPriceCentsFor(product, isReseller);
   const soldOut = isOutOfStock(product.stockQty);
 
   return (
     <article className="card">
       <Link className="img" href={`/prodotto/${product.slug}`} tabIndex={-1} aria-hidden="true">
-        <ProductImage product={product} alt={productImageAlt(product)} sizes="(max-width: 640px) 45vw, 220px" />
+        <ProductImage product={product} alt={productImageAlt(product)} sizes="(max-width: 640px) 45vw, 220px" priority={loadMode === "priority"} eager={loadMode === "eager"} />
         <span className="tags">
           {product.isNew && !soldOut ? <span className="tag gold">Nuovo</span> : null}
           {product.isPreorder ? <span className="tag">Preordine</span> : null}
