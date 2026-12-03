@@ -1,3 +1,4 @@
+import { trackingUrlFor } from "@/lib/tracking-url";
 import { Resend } from "resend";
 import { prisma } from "@/lib/prisma";
 import { renderEmailTemplate, escapeHtml } from "@/lib/email-templates";
@@ -221,9 +222,14 @@ export async function sendOrderStatusEmail(params: {
   orderId: string;
 }) {
   const label = STATUS_LABEL[params.status] ?? params.status;
+  const trackLink = trackingUrlFor(params.trackingCarrier, params.trackingNumber);
   const tracking =
     params.trackingCarrier && params.trackingNumber
-      ? `<p style="font-size:14px;color:#444;margin:14px 0 0;">Corriere: <b>${escapeHtml(params.trackingCarrier)}</b> · Tracking: <b>${escapeHtml(params.trackingNumber)}</b></p>`
+      ? `<p style="font-size:14px;color:#444;margin:14px 0 0;">Corriere: <b>${escapeHtml(params.trackingCarrier)}</b> · Tracking: ${
+          trackLink
+            ? `<a href="${escapeHtml(trackLink)}" style="color:#000;font-weight:700;">${escapeHtml(params.trackingNumber)}</a>`
+            : `<b>${escapeHtml(params.trackingNumber)}</b>`
+        }</p>`
       : "";
   const { subject, bodyHtml } = await renderEmailTemplate("order_status", {
     text: { numero_ordine: params.orderNumber, stato: label },
