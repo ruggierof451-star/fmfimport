@@ -22,3 +22,19 @@ export function stockTone(stockQty: number | null, isPreorder: boolean): "ok" | 
   if (stockQty != null && stockQty <= 5) return "warn";
   return "ok";
 }
+
+/** Soglia delle "scorte basse": sotto i 5 pezzi la scheda e la card mostrano "Solo N rimasti". */
+export const LOW_STOCK_THRESHOLD = 5;
+
+/**
+ * Pezzi rimasti da evidenziare (1-4), oppure null se non c'è nulla da mostrare: quantità non
+ * tracciata (es. prodotti su ordinazione), esaurito, preordine o scorte non basse.
+ */
+export function lowStockQty(stockQty: number | null, isPreorder = false): number | null {
+  if (isPreorder || stockQty == null) return null;
+  return stockQty > 0 && stockQty < LOW_STOCK_THRESHOLD ? stockQty : null;
+}
+
+export function lowStockText(qty: number): string {
+  return qty === 1 ? "Solo 1 rimasto" : `Solo ${qty} rimasti`;
+}

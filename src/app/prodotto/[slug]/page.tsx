@@ -19,7 +19,7 @@ import {
 import { cleanProductName } from "@/lib/product-art";
 import { unitPriceCentsFor, formatEuro } from "@/lib/pricing";
 import { getPricingSettings } from "@/lib/settings";
-import { isOutOfStock, maxOrderableQty } from "@/lib/stock";
+import { isOutOfStock, lowStockQty, lowStockText, maxOrderableQty } from "@/lib/stock";
 import { getSession } from "@/lib/auth";
 import { StockAlertForm } from "@/components/stock-alert-form";
 import { WishlistButton } from "@/components/wishlist-button";
@@ -95,6 +95,8 @@ export default async function ProductPage({ params }: { params: Promise<{ slug: 
   const mainHasPrice = product.priceCents != null || (canChoosePackaging && (product.noWrapPriceCents != null || product.damagedPriceCents != null));
   const soldOut = isOutOfStock(product.stockQty) || !mainHasPrice;
   const cap = mainHasPrice ? maxOrderableQty(product.stockQty) : 0;
+  // Scorte basse (1-4 pezzi): avviso ben visibile sopra il pulsante di acquisto.
+  const lowQty = mainHasPrice ? lowStockQty(product.stockQty, product.isPreorder) : null;
 
   // Dati strutturati Product: prezzo pubblico IVA inclusa del prodotto principale
   // (mai il prezzo rivenditore) e disponibilità reale.
@@ -256,6 +258,13 @@ export default async function ProductPage({ params }: { params: Promise<{ slug: 
                 Lingua: <b style={{ color: "var(--ink)" }}>{LANG_LABEL[product.language]}</b>
               </span>
             </div>
+            {lowQty ? (
+              <div className="low-stock" role="status">
+                <span className="low-stock-dot" aria-hidden="true" />
+                <b>{lowStockText(lowQty).toUpperCase()}</b>
+                <span>Ordina ora prima che finisca</span>
+              </div>
+            ) : null}
             <div className="buybox">
               <ProductBuyBox
                 productId={product.id}
