@@ -6,7 +6,7 @@ import { WishlistButton } from "@/components/wishlist-button";
 import { cleanProductName } from "@/lib/product-art";
 import { productImageAlt } from "@/lib/seo";
 import { unitPriceCentsFor, formatEuro } from "@/lib/pricing";
-import { isOutOfStock } from "@/lib/stock";
+import { isOutOfStock, lowStockQty, lowStockText } from "@/lib/stock";
 import { LANG_LABEL, GAME_LABEL } from "@/lib/catalog";
 
 /** loadMode: "priority" = foto in cima (precaricata con precedenza); "eager" = scaricata subito anche se più in basso. */
@@ -21,6 +21,7 @@ export function ProductCard({
 }) {
   const price = unitPriceCentsFor(product, isReseller);
   const soldOut = isOutOfStock(product.stockQty);
+  const lowQty = lowStockQty(product.stockQty, product.isPreorder);
 
   return (
     <article className="card">
@@ -30,6 +31,7 @@ export function ProductCard({
           {product.isNew && !soldOut ? <span className="tag gold">Nuovo</span> : null}
           {product.isPreorder ? <span className="tag">Preordine</span> : null}
           {soldOut ? <span className="tag soldout">Esaurito</span> : null}
+          {lowQty ? <span className="tag low">{lowStockText(lowQty)}</span> : null}
           {product.condition === "B_GRADE" ? <span className="tag line">B-Grade</span> : null}
         </span>
         <span className="lang">{product.language}</span>

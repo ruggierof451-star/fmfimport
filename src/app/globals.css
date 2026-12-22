@@ -636,3 +636,12 @@ table.admin th{font-size:12px;color:var(--muted);font-weight:600;text-transform:
 .pg-lb-count{position:absolute;top:18px;left:50%;transform:translateX(-50%);font-size:13px;font-weight:600}
 .pg-lb-tip{position:absolute;bottom:14px;left:50%;transform:translateX(-50%);font-size:12px;color:var(--muted,#777);white-space:nowrap}
 @media (hover:hover) and (pointer:fine){.pg-lb-tip{display:none}}
+
+/* Scorte basse (1-4 pezzi): card del catalogo e scheda prodotto */
+.tag.low{background:#C8102E;color:#fff;font-weight:700}
+.low-stock{display:flex;align-items:center;flex-wrap:wrap;gap:6px 10px;padding:10px 14px;border-radius:10px;background:#FFF1F1;border:1px solid #E5484D;color:#B4232A;font-size:14px}
+.low-stock b{font-size:15px;font-weight:800;letter-spacing:.04em}
+.low-stock span:last-child{color:#8F1D22}
+.low-stock-dot{width:10px;height:10px;border-radius:50%;background:#E5484D;box-shadow:0 0 0 0 rgba(229,72,77,.6);animation:lowPulse 1.6s ease-out infinite}
+@keyframes lowPulse{0%{box-shadow:0 0 0 0 rgba(229,72,77,.6)}70%{box-shadow:0 0 0 8px rgba(229,72,77,0)}100%{box-shadow:0 0 0 0 rgba(229,72,77,0)}}
+@media (prefers-reduced-motion:reduce){.low-stock-dot{animation:none}}
