@@ -133,6 +133,10 @@ export function buildInfoPages(opts: {
           </p>
           <ul>
             <li>Vercel: pubblicazione del sito e misurazione anonima delle visite (senza cookie).</li>
+            <li>
+              Meta (Facebook e Instagram): solo con il tuo consenso ai cookie di marketing, misurazione delle
+              inserzioni tramite il pixel di Meta (vedi la pagina Cookie).
+            </li>
             <li>Neon: database in cui sono conservati account, ordini e contenuti del sito.</li>
             <li>Stripe: pagamenti con carta. I dati della carta vengono inseriti sulle pagine di Stripe e non transitano né vengono conservati da noi.</li>
             <li>Resend: invio delle email (conferme d&apos;ordine, aggiornamenti, recupero password, newsletter).</li>
@@ -225,9 +229,9 @@ export function buildInfoPages(opts: {
           <p>Questa pagina descrive i cookie e gli strumenti di misurazione usati da questo sito.</p>
           <h3>Cookie tecnici</h3>
           <p>
-            Sono gli unici cookie che il sito installa e servono a farlo funzionare: mantengono il contenuto del
-            carrello, la sessione di accesso all&apos;account e la scelta fatta sull&apos;avviso dei cookie. Non
-            richiedono consenso e non possono essere disattivati senza compromettere l&apos;uso del sito.
+            Servono a far funzionare il sito: mantengono il contenuto del carrello, la sessione di accesso
+            all&apos;account e la scelta fatta sull&apos;avviso dei cookie. Non richiedono consenso e non possono
+            essere disattivati senza compromettere l&apos;uso del sito.
           </p>
           <h3>Misurazione delle visite</h3>
           <p>
@@ -235,10 +239,25 @@ export function buildInfoPages(opts: {
             non raccoglie dati che permettano di risalire a una persona e non viene usato per pubblicità. Per questo
             non è richiesto un consenso.
           </p>
-          <h3>Cookie di profilazione e pubblicità</h3>
+          <h3>Cookie di marketing: pixel di Meta</h3>
           <p>
-            Al momento <b>non ne usiamo</b>. Se in futuro dovessimo introdurli, verranno attivati solo dopo un tuo
-            consenso esplicito e questa pagina sarà aggiornata.
+            <b>Solo se clicchi &quot;Accetta&quot;</b> nell&apos;avviso dei cookie, il sito attiva il pixel di Meta
+            (Meta Platforms Ireland Ltd., la società di Facebook e Instagram). Il pixel installa i cookie{" "}
+            <span className="mono">_fbp</span> e <span className="mono">_fbc</span> (durata fino a 90 giorni) e
+            comunica a Meta le pagine visitate e alcune azioni sul sito, come vedere un prodotto, aggiungerlo al
+            carrello, avviare il checkout e completare un acquisto (con importo e prodotti, senza dati di
+            pagamento). Lo usiamo per misurare i risultati delle nostre inserzioni su Facebook e Instagram e per
+            mostrare annunci a persone potenzialmente interessate. Meta tratta questi dati anche come titolare
+            autonomo, secondo la propria{" "}
+            <a href="https://www.facebook.com/privacy/policy/" target="_blank" rel="noreferrer">
+              informativa privacy
+            </a>
+            , e può trasferirli fuori dall&apos;Unione europea con le garanzie previste dal GDPR.
+          </p>
+          <p>
+            Se clicchi &quot;Rifiuta&quot; o non scegli, il pixel non viene caricato. Puoi cambiare la tua scelta in
+            qualsiasi momento dal link &quot;Preferenze cookie&quot; in fondo a ogni pagina: se revochi il consenso,
+            il pixel si ferma e i suoi cookie vengono cancellati.
           </p>
           <h3>Gestione da browser</h3>
           <p>
