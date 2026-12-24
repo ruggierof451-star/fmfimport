@@ -5,6 +5,7 @@ import { useCart } from "@/components/cart-context";
 import { formatEuro, resellerTierFor } from "@/lib/pricing";
 import type { PackagingChoice, ResellerTier } from "@/lib/pricing";
 import { MAX_VARIANT_QTY } from "@/lib/variants";
+import { centsToEuro, trackMeta } from "@/lib/meta-pixel";
 
 export interface PackagingOption {
   value: PackagingChoice;
@@ -168,6 +169,13 @@ export function ProductBuyBox({
           onClick={() => {
             if (variant) addItem(productId, qty, undefined, variant.id);
             else addItem(productId, qty, packaging);
+            trackMeta("AddToCart", {
+              content_ids: [productId],
+              content_type: "product",
+              contents: [{ id: productId, quantity: qty }],
+              currency: "EUR",
+              value: centsToEuro(priceCents * qty),
+            });
             showToast("Aggiunto al carrello");
           }}
         >

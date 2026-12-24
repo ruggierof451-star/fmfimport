@@ -7,6 +7,8 @@ import { formatEuro } from "@/lib/pricing";
 import { syncOrderPaymentFromStripe } from "@/lib/order-payment";
 import { getSession } from "@/lib/auth";
 import { trackingUrlFor } from "@/lib/tracking-url";
+import { MetaEvent } from "@/components/meta-pixel";
+import { centsToEuro } from "@/lib/meta-pixel";
 
 // Pagina personale o di servizio: fuori da Google.
 export const metadata = { title: "Ordine confermato", robots: { index: false, follow: false } };
@@ -44,9 +46,33 @@ export default async function OrderConfirmationPage({ params }: { params: Promis
   );
   const simplifiedIndex = order.status === "DELIVERED" ? 3 : order.status === "SHIPPED" ? 2 : stepIndex >= 4 ? 1 : 0;
 
+  // Meta: Purchase quando l'ordine è pagato con carta o confermato con bonifico, solo nelle
+  // prime 24 ore e una volta per browser (riaprire la pagina dopo non lo riconta).
+  // L'eventID è l'id dell'ordine, così Meta scarta eventuali doppioni.
+  const isPurchase = order.paymentStatus === "PAID" || order.paymentMethod === "BANK_TRANSFER";
+  // eslint-disable-next-line react-hooks/purity -- confronto con l'ora del server a ogni richiesta
+  const isRecent = Date.now() - order.createdAt.getTime() < 24 * 60 * 60 * 1000;
+  const productItems = order.items.filter((i) => i.productId);
+
   return (
     <>
       <Header />
+      {isPurchase && isRecent ? (
+        <MetaEvent
+          event="Purchase"
+          eventId={`order-${order.id}`}
+          onceKey={`purchase_${order.id}`}
+          params={{
+            value: centsToEuro(order.totalCents),
+            currency: "EUR",
+            content_type: "product",
+            content_ids: productItems.map((i) => i.productId),
+            contents: productItems.map((i) => ({ id: i.productId, quantity: i.quantity })),
+            num_items: order.items.reduce((a, i) => a + i.quantity, 0),
+            order_id: order.orderNumber,
+          }}
+        />
+      ) : null}
       <main className="wrap page">
         <div className="box" style={{ maxWidth: 720, margin: "0 auto", width: "100%", alignItems: "flex-start" }}>
           <span className="eyebrow">Ordine ricevuto</span>

@@ -1,4 +1,6 @@
 import Link from "next/link";
+import { MetaEvent } from "@/components/meta-pixel";
+import { centsToEuro } from "@/lib/meta-pixel";
 import { notFound } from "next/navigation";
 import { Header } from "@/components/header";
 import { Footer } from "@/components/footer";
@@ -264,6 +266,18 @@ export default async function ProductPage({ params }: { params: Promise<{ slug: 
                 <b>{lowStockText(lowQty).toUpperCase()}</b>
                 <span>Ordina ora prima che finisca</span>
               </div>
+            ) : null}
+            {mainHasPrice && packagingOptions[0]?.priceCents != null ? (
+              <MetaEvent
+                event="ViewContent"
+                params={{
+                  content_ids: [product.id],
+                  content_name: cleanName,
+                  content_type: "product",
+                  currency: "EUR",
+                  value: centsToEuro(packagingOptions[0].priceCents),
+                }}
+              />
             ) : null}
             <div className="buybox">
               <ProductBuyBox

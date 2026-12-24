@@ -49,7 +49,7 @@ export function ProductCard({
           {isReseller && product.resellerPriceCents != null ? <span className="ind"> · prezzo rivenditore</span> : null}
         </div>
         <div className="act">
-          <AddToCartButton productId={product.id} disabled={soldOut} />
+          <AddToCartButton productId={product.id} disabled={soldOut} priceCents={price} />
         </div>
       </div>
     </article>

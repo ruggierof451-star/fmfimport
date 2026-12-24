@@ -5,6 +5,7 @@ import { WishlistProvider } from "@/components/wishlist-context";
 import { CartDrawer } from "@/components/cart-drawer";
 import { Toast } from "@/components/toast";
 import { CookieConsent } from "@/components/cookie-consent";
+import { MetaPixel } from "@/components/meta-pixel";
 import { HolidaySnow } from "@/components/holiday-snow";
 import { Analytics } from "@vercel/analytics/next";
 import { after } from "next/server";
@@ -43,6 +44,8 @@ export const metadata: Metadata = {
     images: [DEFAULT_OG_IMAGE],
   },
   twitter: { card: "summary_large_image", images: [DEFAULT_OG_IMAGE.url] },
+  // Verifica del dominio fmfcards.com nel portfolio business Meta "fmf_cards".
+  verification: { other: { "facebook-domain-verification": "73a7jvw1x1c5ypd6fkpidwo4hf47nu" } },
 };
 
 export default function RootLayout({ children }: { children: React.ReactNode }) {
@@ -59,6 +62,7 @@ export default function RootLayout({ children }: { children: React.ReactNode }) 
           <CartDrawer />
           <Toast />
           <CookieConsent />
+          <MetaPixel />
           </WishlistProvider>
         </CartProvider>
         {/* Vercel Web Analytics: visite e pagine viste, senza cookie (non serve consenso). */}

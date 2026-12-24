@@ -1,4 +1,5 @@
 import Link from "next/link";
+import { CookiePreferencesLink } from "@/components/cookie-consent";
 import { Logo } from "@/components/logo";
 import { NewsletterForm } from "@/components/newsletter-form";
 
@@ -49,6 +50,7 @@ export function Footer({ transparent }: { transparent?: boolean } = {}) {
             <Link href="/condizioni">Condizioni di vendita</Link>
             <Link href="/privacy">Privacy</Link>
             <Link href="/cookie">Cookie</Link>
+            <CookiePreferencesLink />
           </nav>
           <p style={{ fontSize: 13, margin: "14px 0 0" }}>Pagamenti: carta (Stripe), bonifico bancario</p>
         </div>

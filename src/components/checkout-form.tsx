@@ -1,7 +1,7 @@
 "use client";
 
 import Link from "next/link";
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { useCart } from "@/components/cart-context";
 import { ShipBar } from "@/components/cart-drawer";
 import { CouponField } from "@/components/coupon-field";
@@ -9,6 +9,7 @@ import { formatEuro } from "@/lib/pricing";
 import { ITALIAN_PROVINCES } from "@/lib/italian-provinces";
 import { isNewsletterSubscribedAction } from "@/lib/newsletter-actions";
 import { PudoPicker } from "@/components/pudo-picker";
+import { centsToEuro, trackMeta } from "@/lib/meta-pixel";
 import type { PudoPoint } from "@/lib/brt-pudo";
 
 type Errors = Record<string, string>;
@@ -83,6 +84,21 @@ export function CheckoutForm({
       clearTimeout(t);
     };
   }, [email]);
+
+  // Meta: InitiateCheckout una sola volta, appena il riepilogo del carrello è pronto.
+  const checkoutTracked = useRef(false);
+  useEffect(() => {
+    if (checkoutTracked.current || !quote || quote.lines.length === 0) return;
+    checkoutTracked.current = true;
+    trackMeta("InitiateCheckout", {
+      content_ids: quote.lines.map((l) => l.productId),
+      content_type: "product",
+      contents: quote.lines.map((l) => ({ id: l.productId, quantity: l.quantity })),
+      num_items: quote.lines.reduce((a, l) => a + l.quantity, 0),
+      currency: "EUR",
+      value: centsToEuro(quote.totals.totalCents),
+    });
+  }, [quote]);
 
   if (items.length === 0) {
     return (
