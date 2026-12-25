@@ -58,9 +58,9 @@ export function CookieConsent() {
       }}
     >
       <p style={{ margin: 0, fontSize: 14, lineHeight: 1.5 }}>
-        Usiamo cookie tecnici necessari al funzionamento del sito (carrello, accesso). Con il tuo consenso usiamo anche
-        il pixel di Meta, per misurare le nostre pubblicità su Facebook e Instagram e mostrarti inserzioni pertinenti.
-        Puoi cambiare idea quando vuoi da &quot;Preferenze cookie&quot; in fondo alla pagina.{" "}
+        Usiamo cookie tecnici per far funzionare il sito e, con il tuo consenso, cookie anche di terze parti per
+        migliorare il servizio e mostrarti offerte e pubblicità in linea con i tuoi interessi. Puoi cambiare idea
+        quando vuoi da &quot;Preferenze cookie&quot; in fondo alla pagina.{" "}
         <Link href="/cookie" style={{ color: "var(--gold)" }}>
           Scopri di più
         </Link>
