@@ -8,6 +8,7 @@ import { CookieConsent } from "@/components/cookie-consent";
 import { MetaPixel } from "@/components/meta-pixel";
 import { HolidaySnow } from "@/components/holiday-snow";
 import { Analytics } from "@vercel/analytics/next";
+import { SpeedInsights } from "@vercel/speed-insights/next";
 import { after } from "next/server";
 import { maybeProcessQueue } from "@/lib/marketing-engine";
 import { CANONICAL_ORIGIN, DEFAULT_OG_IMAGE, SITE_NAME } from "@/lib/site";
@@ -67,6 +68,7 @@ export default function RootLayout({ children }: { children: React.ReactNode }) 
         </CartProvider>
         {/* Vercel Web Analytics: visite e pagine viste, senza cookie (non serve consenso). */}
         <Analytics />
+        <SpeedInsights />
       </body>
     </html>
   );
