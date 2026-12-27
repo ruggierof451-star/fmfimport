@@ -790,3 +790,53 @@ export async function deleteListing(listingId: string) {
   await prisma.$transaction([prisma.invOutbox.deleteMany({ where: { listingId } }), prisma.invChannelListing.delete({ where: { id: listingId } })]);
   return { id: listingId };
 }
+
+
+/** Annulla un carico (storno). Possibile solo se nessun pezzo di quel carico è già stato usato/venduto/riservato. Il carico resta nello storico. */
+export function voidReceipt(p: { key: string; actor: string; receiptId: string; reason: string }) {
+  return runCommand(`voidreceipt:${p.key}`, "ADJUST", async (tx, touched) => {
+    if (!p.reason.trim()) throw new InvError("INVALID", "Indica il motivo dell'annullamento.");
+    const receipt = await tx.invReceipt.findUnique({ where: { id: p.receiptId } });
+    if (!receipt) throw new InvError("NOT_FOUND", "Carico inesistente.");
+    if (receipt.voidedAt) throw new InvError("CONFLICT", "Questo carico è già stato annullato.");
+    const origin = await tx.invMovement.findMany({ where: { groupId: receipt.id, type: "RECEIVE" }, orderBy: { seq: "asc" } });
+    if (!origin.length) throw new InvError("INVALID", "Movimenti del carico non trovati.");
+    const balances = await lockBalances(tx, [...new Set(origin.map((m) => m.skuId))]);
+    const location = await ensureLocation(tx);
+    for (const m of origin) {
+      const lot = m.lotId ? await tx.invLot.findUnique({ where: { id: m.lotId } }) : null;
+      if (!lot || lot.consumedQty > 0) throw new InvError("INVALID", "Parte di questo carico è già stata usata o venduta: non si può annullare. Usa «Correggi quantità» sul prodotto per le differenze.");
+      const b = balances.get(m.skuId)!;
+      if (b.onHand - b.reserved - b.blocked < m.quantity) throw new InvError("INSUFFICIENT", "Parte della merce è riservata o bloccata: libera prima gli ordini collegati.");
+      await tx.invLot.update({ where: { id: lot.id }, data: { consumedQty: lot.receivedQty } });
+      await takeFromLocations(tx, m.skuId, m.quantity, m.locationId ?? location.id).catch(() => takeFromLocations(tx, m.skuId, m.quantity));
+      await move(tx, balances, touched, { type: "ADJUST", skuId: m.skuId, actor: p.actor, dOnHand: -m.quantity, quantity: m.quantity, locationId: m.locationId, lotId: lot.id, costCents: m.costCents, reason: `Carico annullato: ${p.reason.trim()}`, reversesId: m.id, groupId: receipt.id, key: p.key });
+    }
+    await tx.invReceipt.update({ where: { id: receipt.id }, data: { voidedAt: new Date(), voidReason: p.reason.trim(), voidedBy: p.actor } });
+    return { voided: origin.length };
+  });
+}
+
+/** Corregge un carico: fornitore, documento, nota sempre; costo di una riga solo se quel lotto non è stato ancora usato. */
+export async function editReceipt(p: { receiptId: string; supplierName?: string; reference?: string; note?: string; lineCosts?: { lineId: string; totalCostCents: number | null }[] }) {
+  return prisma.$transaction(async (tx) => {
+    const r = await tx.invReceipt.findUnique({ where: { id: p.receiptId }, include: { lines: true } });
+    if (!r) throw new InvError("NOT_FOUND", "Carico inesistente.");
+    if (r.voidedAt) throw new InvError("CONFLICT", "Carico annullato: non modificabile.");
+    const supplier = p.supplierName?.trim() ? await tx.invSupplier.upsert({ where: { name: p.supplierName.trim() }, create: { name: p.supplierName.trim() }, update: {} }) : null;
+    await tx.invReceipt.update({ where: { id: r.id }, data: { supplierId: p.supplierName !== undefined ? supplier?.id ?? null : undefined, reference: p.reference !== undefined ? p.reference.trim() || null : undefined, note: p.note !== undefined ? p.note.trim() || null : undefined } });
+    const mov = await tx.invMovement.findMany({ where: { groupId: r.id, type: "RECEIVE" } });
+    for (const c of p.lineCosts ?? []) {
+      const line = r.lines.find((l) => l.id === c.lineId);
+      if (!line) throw new InvError("NOT_FOUND", "Riga inesistente.");
+      if (c.totalCostCents != null && (!Number.isInteger(c.totalCostCents) || c.totalCostCents < 0)) throw new InvError("INVALID", "Costo non valido.");
+      const m = mov.find((x) => x.skuId === line.skuId && x.quantity === line.qty && x.lotId);
+      const lot = m?.lotId ? await tx.invLot.findUnique({ where: { id: m.lotId } }) : null;
+      if (!lot) throw new InvError("INVALID", "Lotto della riga non trovato.");
+      if (lot.consumedQty > 0 && lot.totalCostCents !== c.totalCostCents) throw new InvError("INVALID", "Parte di questa merce è già stata usata o venduta: il costo non si può più cambiare senza falsare i margini già registrati.");
+      await tx.invLot.update({ where: { id: lot.id }, data: { totalCostCents: c.totalCostCents } });
+      await tx.invReceiptLine.update({ where: { id: line.id }, data: { unitCostCents: c.totalCostCents == null ? null : Math.round(c.totalCostCents / line.qty) } });
+    }
+    return { id: r.id };
+  });
+}

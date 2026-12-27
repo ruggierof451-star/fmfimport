@@ -119,3 +119,28 @@ describe.skipIf(!enabled)("modifica scheda, archiviazione e collegamenti", () =>
     expect((await db.invSku.findUniqueOrThrow({ where: { id: sku.id } })).active).toBe(false);
   });
 });
+
+describe.skipIf(!enabled)("modifica e annullamento dei carichi", () => {
+  beforeAll(async () => { svc = await import("@/lib/inventory/service"); db = (await import("@/lib/prisma")).prisma; });
+  beforeEach(async () => { await db.$executeRawUnsafe(`TRUNCATE ${TABLES.map((t) => `"${t}"`).join(",")} RESTART IDENTITY CASCADE`); });
+  it("carico intatto: costo modificabile e annullabile (storno in storico); carico usato: né costo né annullo", async () => {
+    const sku = await svc.createSku({ name: "Box", kind: "BOX", game: "POKEMON" });
+    const { receiptId } = (await svc.receiveGoods({ key: "a", actor: "t", supplierName: "Forn", lines: [{ skuId: sku.id, qty: 4, unitCostCents: 100 }] })) as { receiptId: string };
+    const line = await db.invReceiptLine.findFirstOrThrow({ where: { receiptId } });
+    await svc.editReceipt({ receiptId, supplierName: "Altro", reference: "DDT-9", lineCosts: [{ lineId: line.id, totalCostCents: 600 }] });
+    expect((await db.invLot.findFirstOrThrow({ where: { skuId: sku.id } })).totalCostCents).toBe(600);
+    expect((await db.invReceipt.findUniqueOrThrow({ where: { id: receiptId } })).reference).toBe("DDT-9");
+    await svc.voidReceipt({ key: "v", actor: "t", receiptId, reason: "errore" });
+    expect(await bal(sku.id)).toBe("0/0/0");
+    expect((await db.invReceipt.findUniqueOrThrow({ where: { id: receiptId } })).voidedAt).not.toBeNull();
+    await expect(svc.voidReceipt({ key: "v2", actor: "t", receiptId, reason: "bis" })).rejects.toThrow(/già stato annullato/);
+    await expect(svc.editReceipt({ receiptId, note: "x" })).rejects.toThrow(/annullato/);
+    expect(await db.invMovement.count({ where: { skuId: sku.id } })).toBe(2); // carico + storno, storico intatto
+    // carico usato
+    const r2 = (await svc.receiveGoods({ key: "b", actor: "t", lines: [{ skuId: sku.id, qty: 2, unitCostCents: 100 }] })) as { receiptId: string };
+    await svc.adjustStock({ key: "x", actor: "t", skuId: sku.id, delta: -1, reason: "collezione" });
+    await expect(svc.voidReceipt({ key: "v3", actor: "t", receiptId: r2.receiptId, reason: "e" })).rejects.toThrow(/già stata usata/);
+    const l2 = await db.invReceiptLine.findFirstOrThrow({ where: { receiptId: r2.receiptId } });
+    await expect(svc.editReceipt({ receiptId: r2.receiptId, lineCosts: [{ lineId: l2.id, totalCostCents: 999 }] })).rejects.toThrow(/già stata usata/);
+  });
+});

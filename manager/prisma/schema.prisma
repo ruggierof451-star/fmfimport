@@ -149,6 +149,10 @@ model InvReceipt {
   note       String?
   createdBy  String
   createdAt  DateTime         @default(now())
+  /// Carico annullato (storno): resta nello storico, non conta più.
+  voidedAt   DateTime?
+  voidReason String?
+  voidedBy   String?
   lines      InvReceiptLine[]
 }
 

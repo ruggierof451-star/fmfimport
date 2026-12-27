@@ -215,3 +215,13 @@ export async function createListingAction(input: { channel: "SITE" | "TIKTOK"; e
 export async function deleteListingAction(id: string) {
   return wrap("integrations", async () => svc.deleteListing(id), () => "Collegamento rimosso.");
 }
+
+export async function voidReceiptAction(input: { key: string; receiptId: string; reason: string }) {
+  return wrap("adjust", (who) => svc.voidReceipt({ key: input.key, actor: who, receiptId: input.receiptId, reason: input.reason }), () => "Carico annullato: la merce è stata tolta dal magazzino e lo storico resta.");
+}
+export async function editReceiptAction(input: { receiptId: string; supplier: string; reference: string; note: string; costs: { lineId: string; total: string }[] }) {
+  return wrap("stock", async () => {
+    const lineCosts = input.costs.filter((c) => c.total !== "__skip").map((c) => { const v = c.total.trim() ? parseEurToCents(c.total) : null; if (c.total.trim() && v == null) throw new InvError("INVALID", "Costo non valido (es. 380,00)."); return { lineId: c.lineId, totalCostCents: v }; });
+    return svc.editReceipt({ receiptId: input.receiptId, supplierName: input.supplier, reference: input.reference, note: input.note, lineCosts });
+  }, () => "Carico aggiornato.");
+}

@@ -78,3 +78,6 @@ Query SQL con schema esplicito, scanner riscritto, etichette adattive, QR unific
 - «Modifica scheda» (nome, espansione, lingua, soglie…): codice e QR non cambiano. «Archivia prodotto» solo a magazzino vuoto e senza collegamenti.
 - Integrazioni: collegamento prodotto ↔ inserzione sito/TikTok dall'interfaccia.
 - Build: lock consultivo Prisma disattivato (solo ambiente di prova) + 3 tentativi, per il timeout P1002 su Neon.
+
+## Carichi modificabili/eliminabili (28/12)
+- Carico: modifica fornitore/documento/nota sempre; costo finché la merce non è usata. «Elimina» = annullo con storno (resta nello storico come «Annullato»), solo se la merce è intatta e non riservata. Migrazione additiva `receipt_void`.
