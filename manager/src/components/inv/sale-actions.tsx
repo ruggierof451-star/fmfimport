@@ -2,7 +2,7 @@
 import { useRef, useState, useTransition } from "react";
 import { useRouter } from "next/navigation";
 import { CommandButton } from "@/components/inv/forms";
-import { cancelOrderAction, returnSaleAction, updateSaleAction } from "@/lib/inventory/actions";
+import { cancelOrderAction, cancelSoldAction, returnSaleAction, updateSaleAction } from "@/lib/inventory/actions";
 
 export const CancelOrderButton = ({ channel, orderRef }: { channel: string; orderRef: string }) => (
   <CommandButton label="Annulla ordine" confirmText={`Annullare l'ordine ${orderRef}? La merce prenotata torna disponibile.`} run={() => cancelOrderAction({ channel, orderRef })} />
@@ -62,4 +62,10 @@ export function SaleEdit({ id, revenue, fees, shipping, affiliate, packaging, ot
       </div>
     </div>
   );
+}
+
+/** Per le aste con pagamento fallito: un tocco, la merce rientra e la vendita sparisce dai conti. */
+export function PaymentFailedButton({ saleLineId }: { saleLineId: string }) {
+  const key = useRef(crypto.randomUUID());
+  return <CommandButton label="Pagamento non riuscito" confirmText="Il cliente non ha pagato: annullo la vendita e rimetto la merce in magazzino?" run={() => cancelSoldAction({ key: key.current, saleLineId })} />;
 }

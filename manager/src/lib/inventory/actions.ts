@@ -244,3 +244,8 @@ export async function updateSaleAction(input: { saleLineId: string; revenue: str
     return svc.updateSale(input.saleLineId, { revenueCents: c(input.revenue, true), feesCents: c(input.fees) ?? 0, shippingCostCents: c(input.shipping) ?? 0, affiliateCents: c(input.affiliate) ?? 0, packagingCents: c(input.packaging) ?? 0, otherCostsCents: c(input.other) ?? 0 });
   }, () => "Vendita aggiornata.");
 }
+
+/** Vendita già registrata ma pagamento non riuscito: la merce rientra subito e la vendita non conta. */
+export async function cancelSoldAction(input: { key: string; saleLineId: string }) {
+  return wrap("stock", (who) => svc.cancelFulfilledSale({ key: input.key, actor: who, saleLineId: input.saleLineId, reason: "Pagamento non riuscito" }), () => "Vendita annullata: la merce è tornata disponibile su magazzino e canali.");
+}

@@ -86,3 +86,7 @@ Query SQL con schema esplicito, scanner riscritto, etichette adattive, QR unific
 - Operazioni ridotte a: Segna come venduto · Aggiungi merce · Apri box · Merce tornata · Correggi quantità. Tolti: vendita al banco, sposta merce, spedisci ordine (dalla scheda prodotto).
 - «Segna come venduto»: scansioni il QR → propone l'ordine/asta appena arrivato (anche «da associare») oppure nuova vendita su TikTok Live/Asta/Negozio/Sito (l'ultima scelta resta memorizzata). Scala subito magazzino e canali. Dopo la scansione di un solo prodotto si apre già in questa modalità.
 - Prezzo e costi di ogni vendita correggibili in «Vendite e resi». Quantità correggibili anche da «Modifica scheda».
+
+## Quando scala la merce (28/12)
+- **TikTok**: scala subito all'arrivo dell'ordine (si paga all'acquisto). Se il pagamento non riesce / l'ordine salta (`ORDER_CANCELLED`), la merce rientra da sola e la vendita diventa «Annullata». A mano: pulsante «Pagamento non riuscito» in Vendite e resi.
+- **Sito**: l'ordine **prenota** (vendibile già sceso su sito e TikTok, nessun doppione sull'ultimo pezzo); la merce esce a pagamento riuscito (`ORDER_PAID` o `POST /api/v1/reservations/paid`, per Stripe e bonifico). Non pagato entro 7 giorni (`SITE_UNPAID_DAYS`): `POST /api/v1/maintenance/expire-unpaid` (da chiamare 1 volta al giorno) libera la merce.

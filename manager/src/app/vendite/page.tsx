@@ -4,7 +4,7 @@ import { currentUser } from "@/lib/auth";
 import { can } from "@/lib/permissions";
 import { formatEur } from "@/lib/inventory/money";
 import { saleMargin } from "@/lib/inventory/reports";
-import { CancelOrderButton, ReturnForm, SaleEdit } from "@/components/inv/sale-actions";
+import { CancelOrderButton, PaymentFailedButton, ReturnForm, SaleEdit } from "@/components/inv/sale-actions";
 
 export const dynamic = "force-dynamic";
 
@@ -62,6 +62,7 @@ export default async function VenditePage({ searchParams }: { searchParams: Prom
             {seeMoney && r.status !== "CANCELLED" && <SaleEdit id={r.id} revenue={r.revenueCents} fees={r.feesCents} shipping={r.shippingCostCents} affiliate={r.affiliateCents} packaging={r.packagingCents} other={r.otherCostsCents} />}
             {r.returns.length > 0 && <div style={{ fontSize: 13, margin: "8px 0" }}>{r.returns.map((x) => <div key={x.id}>↩ {x.createdAt.toLocaleDateString("it-IT")}: {x.qty} pz {DISP[x.disposition]}{x.reason ? ` · ${x.reason}` : ""}</div>)}</div>}
             {canReturn && r.status === "OPEN" && <CancelOrderButton channel={r.channel} orderRef={r.orderRef} />}
+            {canReturn && r.status === "FULFILLED" && r.returnedQty === 0 && <div style={{ marginTop: 8 }}><PaymentFailedButton saleLineId={r.id} /></div>}
             {canReturn && f - r.returnedQty > 0 && r.skuId && <ReturnForm saleLineId={r.id} max={f - r.returnedQty} revenue={r.revenueCents} />}
           </div>
         );

@@ -42,9 +42,7 @@ describe.skipIf(!enabled)("canali: coda, eventi, riconciliazione (simulatore)", 
     await ch.processOutbox();
     expect([await remote(site.id), await remote(tt.id)]).toEqual([41, 41]);
 
-    // preparazione con QR = uscita fisica dell'ordine TikTok: il vendibile resta 41
-    const r = await db.invReservation.findFirstOrThrow({ where: { orderRef: "T200" } });
-    await svc.fulfillReservation({ key: "f", actor: "t", reservationId: r.id });
+    // l'ordine TikTok è già uscito dal magazzino all'arrivo (si paga all'acquisto); resta riservato solo quello del sito (in attesa di pagamento)
     await ch.processOutbox();
     expect(await bal(pack.id)).toMatchObject({ onHand: 45, reserved: 4, available: 41 });
     expect([await remote(site.id), await remote(tt.id)]).toEqual([41, 41]);
@@ -60,12 +58,13 @@ describe.skipIf(!enabled)("canali: coda, eventi, riconciliazione (simulatore)", 
     expect(results.filter((r) => r.duplicate)).toHaveLength(2);
     await ch.ingestChannelEvent({ ...created, eventId: "paid", type: "ORDER_PAID" });
     await ch.ingestChannelEvent({ channel: "TIKTOK", eventId: "inv1", type: "INVENTORY_CHANGED", listingExternalId: "tt-bst", quantity: 7 });
-    expect((await bal(pack.id)).reserved).toBe(3);
-    // annullamento, poi "creato" arrivato in ritardo: non deve riservare di nuovo
+    expect(await bal(pack.id)).toMatchObject({ reserved: 0, onHand: 7 }); // TikTok: scalato subito, una sola volta
+    // pagamento non riuscito: la merce già uscita rientra; poi "creato" arrivato in ritardo: non deve scalare di nuovo
     await ch.ingestChannelEvent({ ...created, eventId: "c1", type: "ORDER_CANCELLED" });
     expect(await bal(pack.id)).toMatchObject({ reserved: 0, onHand: 10 });
+    expect((await db.saleLine.findFirstOrThrow({ where: { orderRef: "T1" } })).status).toBe("CANCELLED");
     await ch.ingestChannelEvent({ ...created, eventId: "late" });
-    expect((await bal(pack.id)).reserved).toBe(0);
+    expect(await bal(pack.id)).toMatchObject({ reserved: 0, onHand: 10 });
   });
 
   it("annullamento parziale e annullamento dopo l'uscita fisica", async () => {
@@ -80,6 +79,21 @@ describe.skipIf(!enabled)("canali: coda, eventi, riconciliazione (simulatore)", 
     expect(await bal(pack.id)).toMatchObject({ onHand: 7, reserved: 0 }); // la merce uscita non rientra da sola
   });
 
+  it("sito: l'ordine riserva (vendibile già sceso ovunque), la merce esce solo a pagamento riuscito; non pagato per giorni → torna disponibile", async () => {
+    const { pack } = await world();
+    await svc.receiveGoods({ key: "r", actor: "t", lines: [{ skuId: pack.id, qty: 10, unitCostCents: 1000 }] });
+    await ch.ingestChannelEvent({ channel: "SITE", eventId: "o1", type: "ORDER_CREATED", orderRef: "S50", lines: [{ lineRef: "1", listingExternalId: "site-bst", qty: 2 }] });
+    expect(await bal(pack.id)).toMatchObject({ onHand: 10, reserved: 2, available: 8 });
+    await ch.ingestChannelEvent({ channel: "SITE", eventId: "o1p", type: "ORDER_PAID", orderRef: "S50", lines: [{ lineRef: "1", listingExternalId: "site-bst", qty: 2 }] });
+    await ch.ingestChannelEvent({ channel: "SITE", eventId: "o1p2", type: "ORDER_PAID", orderRef: "S50", lines: [{ lineRef: "1", listingExternalId: "site-bst", qty: 2 }] });
+    expect(await bal(pack.id)).toMatchObject({ onHand: 8, reserved: 0, available: 8 });
+    await ch.ingestChannelEvent({ channel: "SITE", eventId: "o2", type: "ORDER_CREATED", orderRef: "S51", lines: [{ lineRef: "1", listingExternalId: "site-bst", qty: 3 }] });
+    await db.invReservation.updateMany({ where: { orderRef: "S51" }, data: { createdAt: new Date(Date.now() - 8 * 86400_000) } });
+    expect(await svc.expireUnpaidSiteOrders(7)).toMatchObject({ orders: 1, released: 3 });
+    expect(await bal(pack.id)).toMatchObject({ onHand: 8, reserved: 0 });
+    expect((await db.saleLine.findFirstOrThrow({ where: { orderRef: "S51" } })).status).toBe("CANCELLED");
+  });
+
   it("set da 3 bustine: 8 buste → 2 set; due inserzioni sulla stessa SKU non creano quantità indipendenti", async () => {
     const { pack } = await world();
     const set3 = await db.invChannelListing.create({ data: { channel: "TIKTOK", skuId: pack.id, externalId: "tt-set3", multiplier: 3 } });
@@ -88,7 +102,7 @@ describe.skipIf(!enabled)("canali: coda, eventi, riconciliazione (simulatore)", 
     expect(await remote(set3.id)).toBe(2);
     await ch.ingestChannelEvent({ channel: "TIKTOK", eventId: "x", type: "ORDER_CREATED", orderRef: "T9", lines: [{ lineRef: "1", listingExternalId: "tt-set3", qty: 1 }] });
     await ch.processOutbox();
-    expect(await bal(pack.id)).toMatchObject({ reserved: 3, available: 5 });
+    expect(await bal(pack.id)).toMatchObject({ reserved: 0, onHand: 5, available: 5 }); // TikTok: scalato subito
     expect(await remote(set3.id)).toBe(1);
   });
 

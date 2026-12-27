@@ -413,6 +413,7 @@ async function ensureSaleLine(tx: Tx, p: { channel: string; orderRef: string; li
 async function recalcSale(tx: Tx, channel: string, orderRef: string, lineRef: string) {
   const sale = await tx.saleLine.findUnique({ where: { channel_orderRef_lineRef: { channel, orderRef, lineRef } } });
   if (!sale) return;
+  if (sale.status === "CANCELLED" && sale.returnedQty > 0) return; // venduta e poi annullata (pagamento non riuscito): resta «Annullata»
   const r = await tx.invReservation.findUnique({ where: { channel_orderRef_lineRef: { channel, orderRef, lineRef } } });
   const fulfilled = r ? r.qtyFulfilled : sale.fulfilledAt ? sale.qty : 0;
   let status: string;
@@ -896,4 +897,44 @@ export async function updateSale(saleLineId: string, e: SaleEdit) {
   }
   await prisma.saleLine.update({ where: { id: saleLineId }, data });
   return { id: saleLineId };
+}
+
+
+/** Pagamento riuscito: la merce delle righe ancora aperte dell'ordine esce dal magazzino (e quindi da tutti i canali). Idempotente. */
+export async function fulfillOrder(p: { actor: string; channel: string; orderRef: string }) {
+  const res = await prisma.invReservation.findMany({ where: { channel: p.channel, orderRef: p.orderRef, status: "OPEN" } });
+  let fulfilled = 0;
+  for (const r of res) {
+    const open = r.qty - r.qtyFulfilled - r.qtyReleased;
+    if (open <= 0) continue;
+    await fulfillReservation({ key: `paid:${p.channel}:${p.orderRef}:${r.lineRef}`, actor: p.actor, reservationId: r.id, qty: open });
+    fulfilled += open;
+  }
+  return { fulfilled };
+}
+
+/**
+ * Vendita già registrata (merce scalata) che salta perché il pagamento non va a buon fine: la merce rientra
+ * subito, la riga diventa «Annullata» e non conta nei margini. `qty` assente = tutto ciò che resta.
+ */
+export async function cancelFulfilledSale(p: { key: string; actor: string; saleLineId: string; qty?: number; reason: string }) {
+  const sale = await prisma.saleLine.findUnique({ where: { id: p.saleLineId } });
+  if (!sale) throw new InvError("NOT_FOUND", "Vendita inesistente.");
+  const res = await prisma.invReservation.findUnique({ where: { channel_orderRef_lineRef: { channel: sale.channel, orderRef: sale.orderRef, lineRef: sale.lineRef } } });
+  const fulfilled = res ? res.qtyFulfilled : sale.fulfilledAt ? sale.qty : 0;
+  const left = fulfilled - sale.returnedQty;
+  if (left <= 0) throw new InvError("INVALID", "Non c'è nulla da annullare: la merce non è uscita o è già stata resa.");
+  const qty = p.qty ?? left;
+  const out = await returnSale({ key: p.key, actor: p.actor, saleLineId: sale.id, qty, disposition: "RESTOCK", reason: p.reason });
+  if (qty >= left) await prisma.saleLine.update({ where: { id: sale.id }, data: { status: "CANCELLED" } });
+  return out;
+}
+
+/** Ordini del sito in attesa di pagamento da troppo tempo (es. bonifico mai arrivato): la merce torna disponibile. */
+export async function expireUnpaidSiteOrders(days: number, actor = "system") {
+  const cutoff = new Date(Date.now() - days * 86400_000);
+  const stale = await prisma.invReservation.findMany({ where: { channel: "SITE", status: "OPEN", createdAt: { lt: cutoff } }, select: { orderRef: true }, distinct: ["orderRef"] });
+  let released = 0;
+  for (const o of stale) released += (await releaseOrder({ actor, channel: "SITE", orderRef: o.orderRef, reason: `Pagamento non ricevuto entro ${days} giorni` })).released;
+  return { orders: stale.length, released };
 }

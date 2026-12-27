@@ -53,3 +53,8 @@ export async function reserveInManager(orderRef: string, lines: { lineRef: strin
 export async function releaseInManager(orderRef: string, reason: string): Promise<boolean> {
   try { return (await post("/api/v1/reservations/release", { orderRef, reason })).ok; } catch { return false; }
 }
+
+/** Pagamento riuscito (Stripe o bonifico ricevuto): la merce dell'ordine esce dal magazzino e da tutti i canali. Idempotente. Inattivo finché il collegamento non è abilitato. */
+export async function markPaidInManager(orderRef: string): Promise<boolean> {
+  try { return (await post("/api/v1/reservations/paid", { orderRef })).ok; } catch { return false; }
+}

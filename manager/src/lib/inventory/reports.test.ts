@@ -22,8 +22,6 @@ describe.skipIf(!enabled)("report, margini, aste da associare", () => {
     const fees = money.spreadCents(5346, Array(36).fill(1)), other = money.spreadCents(2000, Array(36).fill(1));
     for (let i = 0; i < 36; i++) {
       await ch.ingestChannelEvent({ channel: "TIKTOK", eventId: `e${i}`, type: "ORDER_CREATED", orderRef: `O${i}`, lines: [{ lineRef: "1", listingExternalId: "tt-bst", qty: 1, revenueCents: 1650, feesCents: fees[i], otherCostsCents: other[i] }] });
-      const r = await db.invReservation.findFirstOrThrow({ where: { orderRef: `O${i}` } });
-      await svc.fulfillReservation({ key: `f${i}`, actor: "t", reservationId: r.id });
     }
     const [b] = await rep.boxReports();
     expect(b.sold).toBe(36);
@@ -64,7 +62,6 @@ describe.skipIf(!enabled)("report, margini, aste da associare", () => {
     await svc.receiveGoods({ key: "r", actor: "t", lines: [{ skuId: p.id, qty: 2, unitCostCents: null }] }); // costo da completare
     await ch.ingestChannelEvent({ channel: "TIKTOK", eventId: "e1", type: "ORDER_CREATED", orderRef: "A", lines: [{ lineRef: "1", listingExternalId: "l1", qty: 1, revenueCents: 1000 }] });
     await ch.ingestChannelEvent({ channel: "TIKTOK", eventId: "e2", type: "ORDER_CREATED", orderRef: "B", lines: [{ lineRef: "1", listingExternalId: "l1", qty: 1 }] }); // prezzo non disponibile
-    for (const o of ["A", "B"]) await svc.fulfillReservation({ key: `f${o}`, actor: "t", reservationId: (await db.invReservation.findFirstOrThrow({ where: { orderRef: o } })).id });
     const sum = rep.summarize(await rep.salesRows({}));
     expect(sum.incomplete).toBe(2);
     expect(sum.marginCents).toBe(0);

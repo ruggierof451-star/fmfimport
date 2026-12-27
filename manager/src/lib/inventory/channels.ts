@@ -1,7 +1,7 @@
 import { tbl } from "@/lib/db-schema";
 import { Prisma } from "@/generated/prisma";
 import { prisma } from "@/lib/prisma";
-import { availableOf, isUniqueViolation, publishableQty, reserveStock, releaseReservation } from "@/lib/inventory/service";
+import { availableOf, cancelFulfilledSale, fulfillOrder, isUniqueViolation, publishableQty, reserveStock, releaseReservation } from "@/lib/inventory/service";
 
 /**
  * Sincronizzazione con i canali (sito, TikTok Shop).
@@ -235,9 +235,18 @@ async function applyChannelEvent(ev: ChannelEventInput) {
       const qty = ev.type === "ORDER_PARTIAL_CANCEL" ? (line.cancelQty ?? 0) * listing.multiplier : undefined;
       if (qty === 0) continue;
       // Si libera solo ciò che è ancora aperto: dopo l'uscita fisica un annullamento non "restituisce" nulla.
-      await releaseReservation({ key: `cancel:${ev.channel}:${ev.eventId}:${line.lineRef}`, actor, reservationId: r.id, qty, reason: "Annullato dal canale" });
+      const rel = await releaseReservation({ key: `cancel:${ev.channel}:${ev.eventId}:${line.lineRef}`, actor, reservationId: r.id, qty, reason: "Annullato dal canale" });
+      // TikTok: la vendita scala subito, quindi se il pagamento non riesce (o l'ordine salta) la merce già uscita rientra.
+      if (ev.channel === "TIKTOK" && r.qtyFulfilled > 0) {
+        const sale = await prisma.saleLine.findUnique({ where: { channel_orderRef_lineRef: { channel: ev.channel, orderRef, lineRef: line.lineRef } } });
+        const left = r.qtyFulfilled - (sale?.returnedQty ?? 0);
+        const want = qty === undefined ? left : Math.min(left, qty - (rel.released ?? 0));
+        if (sale && want > 0) await cancelFulfilledSale({ key: `cancelsold:${ev.eventId}:${line.lineRef}`, actor, saleLineId: sale.id, qty: want, reason: "Pagamento non riuscito o ordine annullato su TikTok" });
+      }
     }
   }
+  // Vendita = merce che esce. TikTok: subito all'ordine (si paga all'acquisto). Sito: solo a pagamento riuscito (Stripe o bonifico).
+  if (!cancelled && (ev.channel === "TIKTOK" || ev.type === "ORDER_PAID")) await fulfillOrder({ actor, channel: ev.channel, orderRef });
 }
 
 export { availableOf };
