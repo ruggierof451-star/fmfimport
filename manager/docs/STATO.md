@@ -90,3 +90,7 @@ Query SQL con schema esplicito, scanner riscritto, etichette adattive, QR unific
 ## Quando scala la merce (28/12)
 - **TikTok**: scala subito all'arrivo dell'ordine (si paga all'acquisto). Se il pagamento non riesce / l'ordine salta (`ORDER_CANCELLED`), la merce rientra da sola e la vendita diventa «Annullata». A mano: pulsante «Pagamento non riuscito» in Vendite e resi.
 - **Sito**: l'ordine **prenota** (vendibile già sceso su sito e TikTok, nessun doppione sull'ultimo pezzo); la merce esce a pagamento riuscito (`ORDER_PAID` o `POST /api/v1/reservations/paid`, per Stripe e bonifico). Non pagato entro 7 giorni (`SITE_UNPAID_DAYS`): `POST /api/v1/maintenance/expire-unpaid` (da chiamare 1 volta al giorno) libera la merce.
+
+## Costi standard e guadagno netto (28/12)
+- **Altro → Costi standard**: commissione % e quota fissa per canale, spedizione e imballo per ordine. Ogni vendita li applica da sola come **stima** (etichetta «stima»), senza mai sovrascrivere dati reali del canale; correggendo i costi dalla vendita la stima diventa dato confermato. Se correggi il prezzo, la commissione stimata si ricalcola.
+- **Oggi**: guadagno netto di oggi / 7 giorni / 30 giorni (solo amministratori). Migrazione additiva `settings_costs_estimated`.

@@ -36,6 +36,11 @@ const sql = (q) => execSync(`psql -h /tmp -p 5433 -U postgres fmf_e2e -Atc "${q}
   await op.click("form.admin-card button.inv-big"); await op.waitForURL((u) => !u.pathname.startsWith("/login"));
   await op.goto(B + "/vendite?q=FMF-7001"); const to = await op.textContent("body");
   ok("operatore: vede ordine e può rendere ma non vede incassi/costi", /Ordine FMF-7001/.test(to) && !/Incassato/.test(to));
+  // costi standard: salva e compaiono come stima su una nuova vendita
+  await page.goto(B + "/impostazioni"); await page.fill('input[name=feePct_TIKTOK]', "9"); await page.fill('input[name=packaging]', "0,30");
+  await page.locator('button:has-text("Salva impostazioni")').dispatchEvent("click"); await page.waitForTimeout(1500);
+  ok("impostazioni costi salvate", sql(`select count(*) from manager.\\"ManagerSetting\\" where key in ('feePct_TIKTOK','packaging')`) === "2");
+  await page.goto(B + "/"); ok("Oggi: guadagno netto per periodo", /Guadagno netto · Oggi/.test(await page.textContent("body")));
   // carichi: modifica documento e annullamento con errore chiaro se la merce è già stata usata
   await page.goto(B + "/carichi");
   await page.click('button:has-text("Modifica")'); await page.fill('input[name=documento]', "DDT-E2E-5"); await page.locator('button.btn-dark:has-text("Salva")').dispatchEvent('click'); await page.waitForTimeout(1500);

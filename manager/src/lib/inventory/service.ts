@@ -1,6 +1,7 @@
 import { tbl } from "@/lib/db-schema";
 import { Prisma } from "@/generated/prisma";
 import type { InvMovementType } from "@/generated/prisma";
+import { estimateCosts, loadSettings } from "@/lib/inventory/settings";
 import { prisma } from "@/lib/prisma";
 import { lotShareCost } from "@/lib/inventory/money";
 
@@ -409,6 +410,19 @@ async function ensureSaleLine(tx: Tx, p: { channel: string; orderRef: string; li
   await tx.saleLine.update({ where: { id: cur.id }, data: { skuId: cur.skuId ?? p.skuId, ...(cur.revenueCents == null && p.revenueCents != null ? { revenueCents: p.revenueCents } : {}), ...(!cur.title && p.title ? { title: p.title } : {}) } });
 }
 
+/** Compila (come stima) commissioni, spedizione e imballo standard dove il canale non ha ancora dato i dati reali. Non sovrascrive mai un dato inserito. */
+async function applyDefaultCosts(tx: Tx, channel: string, orderRef: string, lineRef: string) {
+  const sale = await tx.saleLine.findUnique({ where: { channel_orderRef_lineRef: { channel, orderRef, lineRef } } });
+  if (!sale) return;
+  const est = estimateCosts(await loadSettings(tx as never), sale.channel, sale.revenueCents);
+  if (!est) return;
+  const data: Record<string, number | boolean> = {};
+  if (sale.feesCents === 0 && est.fees != null && est.fees > 0) data.feesCents = est.fees;
+  if (sale.shippingCostCents === 0 && est.shipping) data.shippingCostCents = est.shipping;
+  if (sale.packagingCents === 0 && est.packaging) data.packagingCents = est.packaging;
+  if (Object.keys(data).length) await tx.saleLine.update({ where: { id: sale.id }, data: { ...data, costsEstimated: true } });
+}
+
 /** Stato della riga dedotto da prenotazione e resi (unica regola): OPEN · FULFILLED · CANCELLED · PARTIAL_RETURN · RETURNED. */
 async function recalcSale(tx: Tx, channel: string, orderRef: string, lineRef: string) {
   const sale = await tx.saleLine.findUnique({ where: { channel_orderRef_lineRef: { channel, orderRef, lineRef } } });
@@ -530,6 +544,7 @@ export function fulfillReservation(p: { key: string; actor: string; reservationI
     if (!sale && !INTERNAL_CHANNELS.has(r.channel)) await ensureSaleLine(tx, { channel: r.channel, orderRef: r.orderRef, lineRef: r.lineRef, qty: r.qty, skuId: r.skuId });
     const sale2 = sale ?? (await tx.saleLine.findUnique({ where: { channel_orderRef_lineRef: { channel: r.channel, orderRef: r.orderRef, lineRef: r.lineRef } } }));
     if (sale2) await tx.saleLine.update({ where: { id: sale2.id }, data: { reservationId: r.id, skuId: r.skuId, lotId: parts[0]?.lotId || sale2.lotId, fulfilledAt: new Date(), costCents: costCents == null ? sale2.costCents : (sale2.costCents ?? 0) + costCents, ...(sale2.revenueCents == null && p.revenueCents != null ? { revenueCents: p.revenueCents } : {}) } });
+    await applyDefaultCosts(tx, r.channel, r.orderRef, r.lineRef);
     await recalcSale(tx, r.channel, r.orderRef, r.lineRef);
     return { fulfilled: q, costCents };
   });
@@ -894,6 +909,13 @@ export async function updateSale(saleLineId: string, e: SaleEdit) {
     if (v !== null && (!Number.isInteger(v) || v < 0 || v > 100_000_000)) throw new InvError("INVALID", "Importo non valido.");
     if (v === null && k !== "revenueCents") continue;
     data[k] = v;
+  }
+  const touchedCosts = ["feesCents", "shippingCostCents", "affiliateCents", "packagingCents", "otherCostsCents"].some((k) => k in data && data[k] !== (sale as unknown as Record<string, number>)[k]);
+  if (touchedCosts) (data as Record<string, unknown>).costsEstimated = false; // l'operatore ha confermato i dati reali
+  else if (sale.costsEstimated && "revenueCents" in data && data.revenueCents !== sale.revenueCents) {
+    // prezzo corretto e costi ancora stimati: la stima segue il nuovo prezzo
+    const est = estimateCosts(await loadSettings(), sale.channel, data.revenueCents as number | null);
+    if (est?.fees != null) data.feesCents = est.fees;
   }
   await prisma.saleLine.update({ where: { id: saleLineId }, data });
   return { id: saleLineId };

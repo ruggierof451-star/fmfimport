@@ -54,8 +54,8 @@ export default async function VenditePage({ searchParams }: { searchParams: Prom
                 <tr><td>Incassato</td><td style={{ textAlign: "right" }}>{r.revenueCents == null ? "da verificare" : formatEur(r.revenueCents)}</td></tr>
                 {r.refundCents > 0 && <tr><td>Rimborsato (reso)</td><td style={{ textAlign: "right" }}>− {formatEur(r.refundCents)}</td></tr>}
                 <tr><td>Costo di acquisto{r.returnedCostCents > 0 ? " (al netto dei pezzi rientrati)" : ""}</td><td style={{ textAlign: "right" }}>{r.costCents == null ? "da verificare" : `− ${formatEur(r.costCents - r.returnedCostCents)}`}</td></tr>
-                <tr><td>Commissioni canale</td><td style={{ textAlign: "right" }}>− {formatEur(r.feesCents - r.feesRefundedCents)}</td></tr>
-                {(r.shippingCostCents + r.affiliateCents + r.packagingCents + r.otherCostsCents) > 0 && <tr><td>Spedizione, affiliazione, imballo, altro</td><td style={{ textAlign: "right" }}>− {formatEur(r.shippingCostCents + r.affiliateCents + r.packagingCents + r.otherCostsCents)}</td></tr>}
+                <tr><td>Commissioni canale{r.costsEstimated ? " (stima)" : ""}</td><td style={{ textAlign: "right" }}>− {formatEur(r.feesCents - r.feesRefundedCents)}</td></tr>
+                {(r.shippingCostCents + r.affiliateCents + r.packagingCents + r.otherCostsCents) > 0 && <tr><td>Spedizione, affiliazione, imballo, altro{r.costsEstimated ? " (stima)" : ""}</td><td style={{ textAlign: "right" }}>− {formatEur(r.shippingCostCents + r.affiliateCents + r.packagingCents + r.otherCostsCents)}</td></tr>}
                 <tr><td><b>Guadagno</b></td><td style={{ textAlign: "right" }}><b>{r.status === "CANCELLED" || r.status === "OPEN" ? "—" : m.incomplete ? "incompleto" : formatEur(m.marginCents)}</b></td></tr>
               </tbody></table>
             )}

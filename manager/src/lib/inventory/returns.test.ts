@@ -4,7 +4,7 @@ const url = process.env.INV_TEST_DATABASE_URL;
 const enabled = !!url && /_test(\?|$)/.test(url);
 if (enabled) process.env.DATABASE_URL = url;
 let svc: typeof import("@/lib/inventory/service"), rep: typeof import("@/lib/inventory/reports"), db: (typeof import("@/lib/prisma"))["prisma"];
-const TABLES = ["SaleReturn", "InvCounter", "SaleLine", "LiveSession", "SkuAlias", "InvOutbox", "InvChannelEvent", "InvChannelListing", "InvException", "InvReservation", "InvMovement", "InvCommand", "InvLot", "InvReceiptLine", "InvReceipt", "InvSupplier", "InvStock", "InvBalance", "InvComposition", "InvSku", "InvLocation"];
+const TABLES = ["ManagerSetting", "SaleReturn", "InvCounter", "SaleLine", "LiveSession", "SkuAlias", "InvOutbox", "InvChannelEvent", "InvChannelListing", "InvException", "InvReservation", "InvMovement", "InvCommand", "InvLot", "InvReceiptLine", "InvReceipt", "InvSupplier", "InvStock", "InvBalance", "InvComposition", "InvSku", "InvLocation"];
 
 async function seed() {
   const sku = await svc.createSku({ name: "Busta Astri Lucenti", kind: "PACK", game: "POKEMON" });
@@ -171,5 +171,29 @@ describe.skipIf(!enabled)("vendita in un solo passaggio (scansione)", () => {
     expect((await db.saleLine.findUniqueOrThrow({ where: { id: c[0].id } })).status).toBe("FULFILLED");
     await expect(svc.quickSale({ key: "q3", actor: "t", skuId: sku.id, qty: 1, saleLineId: c[0].id })).rejects.toThrow(/già stato chiuso/);
     expect(await svc.saleCandidates(sku.id)).toHaveLength(0);
+  });
+});
+
+describe.skipIf(!enabled)("costi standard stimati", () => {
+  beforeAll(async () => { svc = await import("@/lib/inventory/service"); rep = await import("@/lib/inventory/reports"); db = (await import("@/lib/prisma")).prisma; });
+  beforeEach(async () => { await db.$executeRawUnsafe(`TRUNCATE ${TABLES.map((t) => `"${t}"`).join(",")} RESTART IDENTITY CASCADE`); });
+  it("commissione 9% + spedizione + imballo stimati alla vendita; mai sovrascritti se già noti; la stima segue il prezzo corretto; confermando i costi non è più stima", async () => {
+    const st = await import("@/lib/inventory/settings");
+    await st.saveSettings({ feePct_TIKTOK: "9", shipping_TIKTOK: "200", packaging: "30" });
+    const sku = await seed();
+    const a = await svc.quickSale({ key: "c1", actor: "t", skuId: sku.id, qty: 1, channel: "TIKTOK", kind: "LIVE", revenueCents: 1000 });
+    let sl = await db.saleLine.findFirstOrThrow({ where: { orderRef: a.orderRef } });
+    expect([sl.feesCents, sl.shippingCostCents, sl.packagingCents, sl.costsEstimated]).toEqual([90, 200, 30, true]);
+    expect(rep.saleMargin(sl as never).marginCents).toBe(1000 - 200 - 90 - 200 - 30);
+    await svc.updateSale(sl.id, { revenueCents: 2000 });
+    sl = await db.saleLine.findUniqueOrThrow({ where: { id: sl.id } });
+    expect([sl.feesCents, sl.costsEstimated]).toEqual([180, true]);
+    await svc.updateSale(sl.id, { feesCents: 150 });
+    sl = await db.saleLine.findUniqueOrThrow({ where: { id: sl.id } });
+    expect([sl.feesCents, sl.costsEstimated]).toEqual([150, false]);
+    // dati reali del canale già presenti: restano
+    await db.saleLine.create({ data: { channel: "TIKTOK", orderRef: "T77", lineRef: "1", qty: 1, revenueCents: 1000, feesCents: 77 } });
+    expect((await db.saleLine.findFirstOrThrow({ where: { orderRef: "T77" } })).feesCents).toBe(77);
+    await expect(st.saveSettings({ feePct_TIKTOK: "150" })).rejects.toThrow(/non valido/);
   });
 });

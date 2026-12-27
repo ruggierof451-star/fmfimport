@@ -8,6 +8,7 @@ import * as svc from "@/lib/inventory/service";
 import { InvError } from "@/lib/inventory/service";
 import { findSkus, getSkuSummary, resolveSkuId as resolveRaw, type SkuSummary } from "@/lib/inventory/queries";
 import { spreadCents } from "@/lib/inventory/money";
+import { saveSettings } from "@/lib/inventory/settings";
 import { prisma } from "@/lib/prisma";
 
 export type ActionResult<T = undefined> = { ok: true; data?: T; message?: string } | { ok: false; error: string };
@@ -248,4 +249,21 @@ export async function updateSaleAction(input: { saleLineId: string; revenue: str
 /** Vendita già registrata ma pagamento non riuscito: la merce rientra subito e la vendita non conta. */
 export async function cancelSoldAction(input: { key: string; saleLineId: string }) {
   return wrap("stock", (who) => svc.cancelFulfilledSale({ key: input.key, actor: who, saleLineId: input.saleLineId, reason: "Pagamento non riuscito" }), () => "Vendita annullata: la merce è tornata disponibile su magazzino e canali.");
+}
+
+/** Costi standard: % con virgola o punto, importi in € → centesimi. */
+export async function saveSettingsAction(input: Record<string, string>) {
+  return wrap("costs", async () => {
+    const out: Record<string, string> = {};
+    for (const [k, raw] of Object.entries(input)) {
+      const v = (raw ?? "").trim().replace(",", ".");
+      if (v === "") { out[k] = ""; continue; }
+      if (k.startsWith("feePct")) { out[k] = v; continue; }
+      const c = parseEurToCents(raw);
+      if (c == null) throw new InvError("INVALID", "Importo non valido (es. 2,00).");
+      out[k] = String(c);
+    }
+    await saveSettings(out);
+    return {};
+  }, () => "Impostazioni salvate: valgono per le prossime vendite.");
 }

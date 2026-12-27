@@ -6,6 +6,7 @@ export const dynamic = "force-dynamic";
 
 const ITEMS: { href: string; title: string; text: string; perm: "read" | "stock" | "adjust" | "users" | "integrations" | "costs" }[] = [
   { href: "/vendite", title: "Vendite e resi", text: "Per numero ordine, annulla o rendi", perm: "read" },
+  { href: "/impostazioni", title: "Costi standard", text: "Commissioni, spedizione, imballo", perm: "costs" },
   { href: "/movimenti", title: "Movimenti", text: "Storico di ogni operazione", perm: "read" },
   { href: "/etichette", title: "Etichette QR", text: "Stampa A4 o termica", perm: "read" },
   { href: "/abbina", title: "Abbina al PC", text: "Usa il telefono come lettore", perm: "stock" },

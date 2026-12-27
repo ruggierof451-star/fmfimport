@@ -3,11 +3,13 @@ import { prisma } from "@/lib/prisma";
 import { formatEur } from "@/lib/inventory/money";
 import { stockValueBySku } from "@/lib/inventory/queries";
 import { currentUser } from "@/lib/auth";
+import { salesRows, summarize } from "@/lib/inventory/reports";
 import { can } from "@/lib/permissions";
 
 export const dynamic = "force-dynamic";
 export const metadata = { title: "Admin · Magazzino" };
 
+const daysAgo = (n: number) => new Date(new Date().getTime() - n * 86400_000);
 const dayAgo = () => new Date(new Date().getTime() - 24 * 3600 * 1000);
 
 export default async function OggiPage() {
@@ -21,6 +23,8 @@ export default async function OggiPage() {
     prisma.invChannelListing.groupBy({ by: ["syncStatus"], _count: true }),
     prisma.invOutbox.count({ where: { status: { not: "DONE" } } }),
   ]);
+  const startOfDay = new Date(); startOfDay.setHours(0, 0, 0, 0);
+  const periods = seeCosts ? await Promise.all([["Oggi", startOfDay], ["Ultimi 7 giorni", daysAgo(7)], ["Ultimi 30 giorni", daysAgo(30)]].map(async ([label, from]) => ({ label: label as string, sum: summarize(await salesRows({ from: from as Date })) }))) : [];
   const total = [...value.values()].reduce((a, b) => a + b, 0);
   const missingCost = await prisma.invLot.count({ where: { totalCostCents: null, consumedQty: { lt: prisma.invLot.fields.receivedQty } } }).catch(() => 0);
   const sum = (t: string[], f: "quantity" | "costCents" | "revenueCents") => recent.filter((m) => t.includes(m.type)).reduce((a, m) => a + (m[f] ?? 0), 0);
@@ -35,6 +39,17 @@ export default async function OggiPage() {
         <Link href="/ordini" className="alt">Ordini e LIVE<span>Prepara e associa</span></Link>
         <Link href="/vendite" className="alt">Vendite e resi<span>Cerca per numero ordine</span></Link>
       </div>
+      {seeCosts && (
+        <div className="inv-kpis">
+          {periods.map((p) => (
+            <div className="inv-kpi" key={p.label}>
+              <span>Guadagno netto · {p.label}</span>
+              <b>{formatEur(p.sum.marginCents)}</b>
+              <span>{p.sum.lines} vendite · incassato {formatEur(p.sum.revenueCents)}{p.sum.pending ? ` · ${p.sum.pending} da chiudere` : ""}{p.sum.incomplete ? ` · ${p.sum.incomplete} con dati mancanti` : ""}</span>
+            </div>
+          ))}
+        </div>
+      )}
       <div className="inv-kpis">
         {seeCosts && <div className="inv-kpi"><span>Valore scorte al costo</span><b>{formatEur(total)}</b>{missingCost > 0 && <span> · {missingCost} lotti “da completare”</span>}</div>}
         <div className="inv-kpi"><span>Acquisti 24h (pezzi)</span><b>{sum(["RECEIVE"], "quantity")}</b></div>
