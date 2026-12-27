@@ -21,6 +21,10 @@ describe("query SQL grezze e schema", () => {
     expect(managerSchema("postgresql://u:p@h/db?schema=prova_1")).toBe("prova_1");
     expect(() => managerSchema("postgresql://u:p@h/db?schema=public")).toThrow();
     expect(() => managerSchema('postgresql://u:p@h/db?schema=x";drop')).toThrow();
+    expect(managerSchema("postgresql://u:p@h/db?schema=manager%0A")).toBe("manager"); // a capo copiato per errore
+    expect(managerSchema("postgresql://u:p@h/db?sslmode=require&schema=manager ")).toBe("manager");
+    expect(managerSchema('postgresql://u:p@h/db?schema="manager"')).toBe("manager");
+    expect(() => managerSchema("postgresql://u:p@h/db?sslmode=require")).toThrow(/schema=manager/);
     process.env.DATABASE_URL = "postgresql://u:p@h/db?schema=manager";
     expect(tblSql("InvBalance")).toBe('"manager"."InvBalance"');
   });

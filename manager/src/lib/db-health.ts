@@ -8,8 +8,9 @@ export interface DbHealth { ok: boolean; schema: string; missing: string[]; migr
 
 /** Diagnostica: lo schema esiste, le tabelle ci sono, le migrazioni risultano applicate. Nessun dato sensibile. */
 export async function dbHealth(): Promise<DbHealth> {
-  const schema = managerSchema();
+  let schema = "?";
   try {
+    schema = managerSchema();
     const rows = await prisma.$queryRaw<{ table_name: string }[]>(Prisma.sql`SELECT table_name FROM information_schema.tables WHERE table_schema = ${schema}`);
     const have = new Set(rows.map((r) => r.table_name));
     const missing = REQUIRED.filter((t) => !have.has(t));
@@ -18,7 +19,8 @@ export async function dbHealth(): Promise<DbHealth> {
       migrations = Number((await prisma.$queryRaw<{ n: bigint }[]>(Prisma.sql`SELECT count(*) AS n FROM ${Prisma.raw(`"${schema}"."_prisma_migrations"`)} WHERE finished_at IS NOT NULL`))[0].n);
     }
     return { ok: missing.length === 0, schema, missing, migrations, problem: missing.length ? `Mancano le tabelle: ${missing.join(", ")}. Le migrazioni non sono state applicate a questo database (schema «${schema}»).` : undefined };
-  } catch {
-    return { ok: false, schema, missing: REQUIRED, migrations: null, problem: "Database non raggiungibile con DATABASE_URL." };
+  } catch (e) {
+    const msg = e instanceof Error && /schema/i.test(e.message) ? e.message : "Database non raggiungibile con DATABASE_URL.";
+    return { ok: false, schema, missing: REQUIRED, migrations: null, problem: msg };
   }
 }
