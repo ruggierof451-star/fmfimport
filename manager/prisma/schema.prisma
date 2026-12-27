@@ -1,0 +1,341 @@
+// FMF Manager — schema del gestionale. Vive nello schema PostgreSQL "manager" (DATABASE_URL termina con ?schema=manager):
+// Prisma Migrate qui gestisce SOLO quello schema e non può né vedere né modificare le tabelle del sito (schema "public").
+generator client {
+  provider = "prisma-client-js"
+  output   = "../src/generated/prisma"
+}
+
+datasource db {
+  provider = "postgresql"
+  url      = env("DATABASE_URL")
+}
+
+// MAGAZZINO CONDIVISO (gestionale QR / LIVE) — tabelle additive, prefisso "Inv".
+// Unico registro delle scorte: tutte le variazioni passano da src/lib/inventory/service.ts.
+// Quantità sempre intere, importi in centesimi interi, timestamp in UTC.
+// ═══════════════════════════════════════════════════════════════════════════
+
+enum InvSkuKind {
+  BOX // confezione sigillata contenitore (es. box da 36 buste)
+  PACK // bustina / unità vendibile sciolta
+  SINGLE // singola carta (gradata o raw)
+  OTHER
+}
+
+enum InvMovementType {
+  RECEIVE // carico da fornitore
+  OPEN_OUT // scorporo: box consumato
+  OPEN_IN // scorporo: unità generate
+  RESERVE
+  RELEASE
+  FULFILL // uscita fisica per ordine
+  SELL_DIRECT // vendita diretta (banco)
+  TRANSFER_OUT
+  TRANSFER_IN
+  ADJUST // rettifica / conteggio
+  RETURN
+  BLOCK
+  UNBLOCK
+}
+
+enum InvReservationStatus {
+  OPEN
+  FULFILLED
+  RELEASED
+}
+
+model InvLocation {
+  id        String   @id @default(cuid())
+  code      String   @unique
+  name      String
+  active    Boolean  @default(true)
+  createdAt DateTime @default(now())
+
+  stocks InvStock[]
+}
+
+/// Variante intercambiabile (SKU interno). Il QR (qrToken, opaco) è stabile e riutilizzabile.
+model InvSku {
+  id              String     @id @default(cuid())
+  code            String     @unique // es. PKM-AL-IT-BST
+  name            String
+  kind            InvSkuKind
+  game            String // POKEMON, ONE_PIECE, ... (testo libero: nessun vincolo rigido)
+  setName         String?
+  language        String?
+  format          String? // BOX36, BST, ...
+  edition         String?
+  condition       String?
+  /// Identificatore opaco nel QR (/q/<qrToken>): nessun dato nel link.
+  qrToken         String     @unique
+  /// Collegamento opzionale a un prodotto del sito (nessun secondo catalogo).
+  productId       String?
+  /// Soglia di sicurezza sottratta alla disponibilità pubblicata.
+  safetyThreshold Int        @default(0)
+  lowStockAt      Int        @default(0)
+  active          Boolean    @default(true)
+  // Carta singola gradata/raw
+  gradingCompany  String?
+  certNumber      String? // testo: conserva gli zeri iniziali
+  grade           String?
+  cardNumber      String?
+  createdAt       DateTime   @default(now())
+  updatedAt       DateTime   @updatedAt
+
+  balance      InvBalance?
+  stocks       InvStock[]
+  lots         InvLot[]
+  movements    InvMovement[]
+  reservations InvReservation[]
+  listings     InvChannelListing[]
+  parentOf     InvComposition[]    @relation("CompParent")
+  childOf      InvComposition[]    @relation("CompChild")
+
+  @@unique([gradingCompany, certNumber])
+  @@index([kind])
+}
+
+/// Saldo aggregato per SKU: riga bloccata (FOR UPDATE) da ogni comando.
+model InvBalance {
+  skuId     String   @id
+  sku       InvSku   @relation(fields: [skuId], references: [id])
+  onHand    Int      @default(0) // fisico (comprende riservato e bloccato)
+  reserved  Int      @default(0)
+  blocked   Int      @default(0)
+  version   Int      @default(0)
+  updatedAt DateTime @updatedAt
+}
+
+/// Fisico per ubicazione (la somma per SKU coincide con InvBalance.onHand).
+model InvStock {
+  id         String      @id @default(cuid())
+  skuId      String
+  sku        InvSku      @relation(fields: [skuId], references: [id])
+  locationId String
+  location   InvLocation @relation(fields: [locationId], references: [id])
+  qty        Int         @default(0)
+
+  @@unique([skuId, locationId])
+}
+
+/// Composizione versionata box → unità (es. 36 bustine per box).
+model InvComposition {
+  id             String   @id @default(cuid())
+  parentSkuId    String
+  parent         InvSku   @relation("CompParent", fields: [parentSkuId], references: [id])
+  childSkuId     String
+  child          InvSku   @relation("CompChild", fields: [childSkuId], references: [id])
+  unitsPerParent Int
+  version        Int      @default(1)
+  active         Boolean  @default(true)
+  createdAt      DateTime @default(now())
+
+  @@unique([parentSkuId, version])
+}
+
+model InvSupplier {
+  id        String       @id @default(cuid())
+  name      String       @unique
+  createdAt DateTime     @default(now())
+  receipts  InvReceipt[]
+}
+
+/// Documento di carico: ricezioni anche parziali, una riga non si carica due volte.
+model InvReceipt {
+  id         String           @id @default(cuid())
+  supplierId String?
+  supplier   InvSupplier?     @relation(fields: [supplierId], references: [id])
+  reference  String? // numero documento
+  note       String?
+  createdBy  String
+  createdAt  DateTime         @default(now())
+  lines      InvReceiptLine[]
+}
+
+model InvReceiptLine {
+  id            String     @id @default(cuid())
+  receiptId     String
+  receipt       InvReceipt @relation(fields: [receiptId], references: [id])
+  lineNo        Int
+  skuId         String
+  qty           Int
+  unitCostCents Int? // costo effettivo unitario (sconti e spese già ripartiti dal chiamante)
+  lotCode       String?
+
+  @@unique([receiptId, lineNo])
+}
+
+/// Lotto con costo storico. Il costo consumato è cumulativo e ripartito in modo deterministico
+/// (floor(T·n/Q)), così le quote sommano esattamente il totale.
+model InvLot {
+  id             String   @id @default(cuid())
+  skuId          String
+  sku            InvSku   @relation(fields: [skuId], references: [id])
+  code           String?
+  receivedQty    Int
+  consumedQty    Int      @default(0)
+  /// Costo totale del lotto in centesimi; null = ignoto ("da completare").
+  totalCostCents Int?
+  parentLotId    String? // lotto box d'origine per le unità scorporate
+  parentLot      InvLot?  @relation("LotParent", fields: [parentLotId], references: [id])
+  children       InvLot[] @relation("LotParent")
+  /// true se il lotto d'origine è stato attribuito per FIFO e non verificato.
+  originFifo     Boolean  @default(false)
+  createdAt      DateTime @default(now())
+
+  @@index([skuId, createdAt])
+}
+
+/// Registro movimenti append-only: le rettifiche si fanno con storni, mai riscrivendo.
+model InvMovement {
+  id             String          @id @default(cuid())
+  seq            Int             @default(autoincrement())
+  type           InvMovementType
+  skuId          String
+  sku            InvSku          @relation(fields: [skuId], references: [id])
+  lotId          String?
+  locationId     String?
+  channel        String?
+  actor          String // email operatore o "system"
+  reason         String?
+  deltaOnHand    Int             @default(0)
+  deltaReserved  Int             @default(0)
+  deltaBlocked   Int             @default(0)
+  onHandAfter    Int
+  reservedAfter  Int
+  blockedAfter   Int
+  /// Costo storico attribuito (centesimi), null = ignoto. Positivo per ingressi/uscite: è il valore mosso.
+  costCents      Int?
+  /// Quantità assoluta mossa (serve ai trasferimenti, che non cambiano i totali).
+  quantity       Int             @default(0)
+  /// Ricavo registrato per le vendite dirette (centesimi, IVA inclusa).
+  revenueCents   Int?
+  orderRef       String?
+  lineRef        String?
+  reservationId  String?
+  groupId        String? // collega i due lati di scorporo/trasferimento
+  reversesId     String? // storno di un movimento precedente
+  idempotencyKey String?
+  createdAt      DateTime        @default(now())
+
+  @@index([skuId, createdAt])
+  @@index([orderRef])
+  @@index([groupId])
+  @@index([seq])
+}
+
+/// Chiave di idempotenza: un comando ripetuto restituisce lo stesso esito e non muove nulla.
+model InvCommand {
+  key       String   @id
+  type      String
+  result    Json?
+  createdAt DateTime @default(now())
+}
+
+model InvReservation {
+  id           String               @id @default(cuid())
+  skuId        String
+  sku          InvSku               @relation(fields: [skuId], references: [id])
+  channel      String // SITE | TIKTOK | DIRECT | OPENING | MANUAL
+  orderRef     String
+  lineRef      String               @default("")
+  qty          Int
+  qtyFulfilled Int                  @default(0)
+  qtyReleased  Int                  @default(0)
+  status       InvReservationStatus @default(OPEN)
+  note         String?
+  createdAt    DateTime             @default(now())
+  updatedAt    DateTime             @updatedAt
+
+  @@unique([channel, orderRef, lineRef])
+  @@index([skuId, status])
+}
+
+/// Ordine esterno non coperto: registrato come eccezione, senza inventare pezzi.
+model InvException {
+  id         String    @id @default(cuid())
+  channel    String
+  orderRef   String
+  lineRef    String    @default("")
+  skuId      String?
+  qty        Int
+  reason     String
+  status     String    @default("OPEN") // OPEN | RESOLVED
+  createdAt  DateTime  @default(now())
+  resolvedAt DateTime?
+
+  @@unique([channel, orderRef, lineRef, reason])
+}
+
+/// Inserzione di un canale collegata a una SKU (simulatore o reale).
+model InvChannelListing {
+  id              String    @id @default(cuid())
+  channel         String // SITE | TIKTOK
+  skuId           String
+  sku             InvSku    @relation(fields: [skuId], references: [id])
+  externalId      String // ID esterno SEMPRE stringa
+  multiplier      Int       @default(1) // unità SKU consumate per unità venduta (set da 3 → 3)
+  /// SHARED = disponibilità condivisa; QUOTA = quota fissa per canale.
+  mode            String    @default("SHARED")
+  quota           Int?
+  simulated       Boolean   @default(true)
+  lastPushedQty   Int?
+  lastObservedQty Int?
+  lastVerifiedAt  DateTime?
+  syncStatus      String    @default("PENDING") // PENDING | ALIGNED | ERROR | CHECK
+  lastError       String?
+  /// Solo simulatore: quantità "remota" e modalità di guasto (OK | DOWN | RATE_LIMIT | PARTIAL).
+  simRemoteQty    Int?
+  simMode         String    @default("OK")
+  createdAt       DateTime  @default(now())
+
+  @@unique([channel, externalId])
+  @@index([skuId])
+}
+
+/// Coda persistente degli aggiornamenti da spedire ai canali (transactional outbox).
+model InvOutbox {
+  id            String    @id @default(cuid())
+  listingId     String
+  status        String    @default("PENDING") // PENDING | DONE | ERROR
+  attempts      Int       @default(0)
+  nextAttemptAt DateTime  @default(now())
+  lastError     String?
+  createdAt     DateTime  @default(now())
+  doneAt        DateTime?
+
+  @@index([status, nextAttemptAt])
+}
+
+/// Eventi ricevuti dai canali (webhook): deduplicati per id evento, elaborati dopo il salvataggio.
+model InvChannelEvent {
+  id          String    @id @default(cuid())
+  channel     String
+  eventId     String
+  type        String
+  payload     Json
+  status      String    @default("RECEIVED") // RECEIVED | PROCESSED | FAILED
+  error       String?
+  receivedAt  DateTime  @default(now())
+  processedAt DateTime?
+
+  @@unique([channel, eventId])
+}
+
+/// Tentativi di accesso falliti (anti brute-force) per il login del gestionale.
+model LoginAttempt {
+  id        String   @id @default(cuid())
+  email     String
+  createdAt DateTime @default(now())
+
+  @@index([email, createdAt])
+}
+
+/// Chiavi API dei client autorizzati (es. il sito): si salva solo l'hash SHA-256.
+model ApiClient {
+  id        String   @id @default(cuid())
+  name      String   @unique
+  keyHash   String   @unique
+  active    Boolean  @default(true)
+  createdAt DateTime @default(now())
+}

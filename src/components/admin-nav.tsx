@@ -8,7 +8,6 @@ const LINKS = [
   { href: "/admin/guadagni", label: "Guadagni" },
   { href: "/admin/prodotti", label: "Prodotti" },
   { href: "/admin/ordini", label: "Ordini" },
-  { href: "/admin/magazzino", label: "Magazzino QR" },
   { href: "/admin/etichette", label: "Etichette" },
   { href: "/admin/bordero", label: "Borderò BRT" },
   { href: "/admin/messaggi", label: "Messaggi" },
@@ -25,7 +24,7 @@ export function AdminNav() {
   return (
     <nav className="admin-nav">
       {LINKS.map((l) => (
-        <Link key={l.href} href={l.href} className={pathname === l.href || (l.href === "/admin/magazzino" && pathname.startsWith(l.href)) ? "on" : ""}>
+        <Link key={l.href} href={l.href} className={pathname === l.href ? "on" : ""}>
           {l.label}
         </Link>
       ))}

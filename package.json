@@ -10,9 +10,7 @@
     "test": "vitest run",
     "test:watch": "vitest",
     "db:seed": "tsx prisma/seed.ts",
-    "postinstall": "prisma generate",
-    "inv:demo": "tsx scripts/inv-demo.ts",
-    "test:inv": "INV_TEST_DATABASE_URL=${INV_TEST_DATABASE_URL:?imposta il DB di test _test} vitest run src/lib/inventory"
+    "postinstall": "prisma generate"
   },
   "dependencies": {
     "@prisma/client": "^6.19.3",
@@ -20,12 +18,9 @@
     "@vercel/blob": "^2.9.0",
     "bcryptjs": "^3.0.3",
     "jose": "^6.2.12",
-    "jsqr": "^1.4.0",
     "next": "16.4.6",
     "papaparse": "^5.7.0",
-    "pdf-lib": "^1.17.1",
     "prisma": "^6.19.3",
-    "qrcode": "^1.5.4",
     "react": "19.3.0",
     "react-dom": "19.3.0",
     "resend": "^6.40.1",
@@ -37,13 +32,10 @@
     "@types/bcryptjs": "^2.4.6",
     "@types/node": "^24.19.1",
     "@types/papaparse": "^5.5.2",
-    "@types/pngjs": "^6.0.5",
-    "@types/qrcode": "^1.5.6",
     "@types/react": "^19",
     "@types/react-dom": "^19",
     "eslint": "^9",
     "eslint-config-next": "16.4.6",
-    "pngjs": "^7.0.0",
     "tsx": "^4.23.15",
     "typescript": "^5",
     "vitest": "^5.0.3"
