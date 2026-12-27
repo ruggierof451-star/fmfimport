@@ -7,6 +7,7 @@ import { formatEur, lotRemainingCost } from "@/lib/inventory/money";
 import { qrUrl, getSkuSummary } from "@/lib/inventory/queries";
 import { SkuActions } from "@/components/inv/sku-actions";
 import { LocationForm } from "@/components/inv/forms";
+import { SkuEdit } from "@/components/inv/sku-edit";
 import { CostToggle } from "@/components/inv/cost-toggle";
 
 export const dynamic = "force-dynamic";
@@ -34,6 +35,7 @@ export default async function SkuPage({ params }: { params: Promise<{ id: string
           <p className="muted" style={{ fontSize: 12, wordBreak: "break-all" }}>{qrUrl(sku.qrToken)}</p>
           <a className="btn btn-dark btn-sm" href={`/api/etichette.pdf?ids=${sku.id}`} target="_blank">Stampa / ristampa etichetta</a>
           <p className="muted" style={{ fontSize: 12 }}>La ristampa non crea prodotti né movimenti: il QR resta valido anche per carichi futuri.</p>
+          {can(user?.role, "stock") && <div style={{ marginTop: 10 }}><SkuEdit sku={sku} canArchive={can(user?.role, "adjust")} /></div>}
           {summary.composition && <p style={{ fontSize: 13 }}>Composizione: {summary.composition.units} × {summary.composition.childName}</p>}
         </div>
       </div>

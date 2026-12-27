@@ -95,3 +95,27 @@ describe.skipIf(!enabled)("vendite collegate al numero d'ordine e resi", () => {
     expect(await db.saleLine.count({ where: { orderRef: "MAN-000001" } })).toBe(1);
   });
 });
+
+describe.skipIf(!enabled)("modifica scheda, archiviazione e collegamenti", () => {
+  beforeAll(async () => { svc = await import("@/lib/inventory/service"); db = (await import("@/lib/prisma")).prisma; });
+  beforeEach(async () => { await db.$executeRawUnsafe(`TRUNCATE ${TABLES.map((t) => `"${t}"`).join(",")} RESTART IDENTITY CASCADE`); });
+  it("modifica nome/soglie senza toccare codice e QR; archivia solo a magazzino vuoto; collegamento canale con coda", async () => {
+    const sku = await seed();
+    const before = await db.invSku.findUniqueOrThrow({ where: { id: sku.id } });
+    await svc.updateSku(sku.id, { name: "  Busta AL (IT) ", lowStockAt: 3 });
+    const after = await db.invSku.findUniqueOrThrow({ where: { id: sku.id } });
+    expect([after.name, after.lowStockAt, after.code, after.qrToken]).toEqual(["Busta AL (IT)", 3, before.code, before.qrToken]);
+    await expect(svc.updateSku(sku.id, { name: "x" })).rejects.toThrow(/troppo corto/);
+    await expect(svc.setSkuActive(sku.id, false)).rejects.toThrow(/ha ancora merce/);
+    const l = await svc.createListing({ channel: "TIKTOK", externalId: "999", skuId: sku.id, multiplier: 1, simulated: true });
+    await expect(svc.createListing({ channel: "TIKTOK", externalId: "999", skuId: sku.id, multiplier: 1, simulated: true })).rejects.toThrow(/già collegata/);
+    expect(await db.invOutbox.count({ where: { listingId: l.id } })).toBe(1);
+    // collezione personale: 10 → 9 con rettifica, resta nello storico
+    await svc.adjustStock({ key: "adj", actor: "t", skuId: sku.id, delta: -1, reason: "Tenuto per collezione personale" });
+    expect(await bal(sku.id)).toBe("9/0/0");
+    await svc.deleteListing(l.id);
+    await svc.adjustStock({ key: "adj2", actor: "t", skuId: sku.id, delta: -9, reason: "Danneggiato o perso" });
+    await svc.setSkuActive(sku.id, false);
+    expect((await db.invSku.findUniqueOrThrow({ where: { id: sku.id } })).active).toBe(false);
+  });
+});

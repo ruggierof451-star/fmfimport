@@ -199,3 +199,19 @@ export async function returnSaleAction(input: { key: string; saleLineId: string;
 export async function cancelOrderAction(input: { channel: string; orderRef: string }) {
   return wrap("stock", (who) => svc.releaseOrder({ actor: who, channel: input.channel, orderRef: input.orderRef, reason: "Ordine annullato" }), (r) => (r.released ? `Ordine annullato: liberati ${r.released} pezzi.` : "Nulla da annullare: l'ordine è già evaso o annullato."));
 }
+
+export async function updateSkuAction(input: { skuId: string; name: string; setName: string; language: string; format: string; edition: string; condition: string; grade: string; lowStockAt: string; safetyThreshold: string }) {
+  return wrap("stock", async () => svc.updateSku(input.skuId, { name: input.name, setName: input.setName, language: input.language, format: input.format, edition: input.edition, condition: input.condition, grade: input.grade, lowStockAt: parseInt(input.lowStockAt || "0", 10), safetyThreshold: parseInt(input.safetyThreshold || "0", 10) }), () => "Scheda aggiornata.");
+}
+export async function setSkuActiveAction(input: { skuId: string; active: boolean }) {
+  return wrap("adjust", async () => svc.setSkuActive(input.skuId, input.active), (r) => (r.active ? "Prodotto riattivato." : "Prodotto archiviato: non compare più negli elenchi."));
+}
+export async function createListingAction(input: { channel: "SITE" | "TIKTOK"; externalId: string; skuId: string; multiplier: string; simulated: boolean }) {
+  return wrap("integrations", async () => {
+    const sku = await resolveSkuId(input.skuId);
+    return svc.createListing({ channel: input.channel, externalId: input.externalId, skuId: sku.id, multiplier: parseInt(input.multiplier || "1", 10), simulated: input.simulated });
+  }, () => "Collegamento creato: la disponibilità verrà inviata al canale.");
+}
+export async function deleteListingAction(id: string) {
+  return wrap("integrations", async () => svc.deleteListing(id), () => "Collegamento rimosso.");
+}

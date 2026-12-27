@@ -42,7 +42,7 @@ const { bustaId, boxId } = JSON.parse(fs.readFileSync(process.env.S + "/ids.json
   ok("/q/token apre la scheda", await page.locator("text=E2E Busta Astri Lucenti").first().isVisible());
 
   // CARICO RAPIDO +12 con doppio tocco
-  await page.click('.inv-actions button:has-text("Carica")');
+  await page.click('.inv-actions button:has-text("Aggiungi merce")');
   await page.click('button:has-text("+12")');
   await page.dblclick('button.inv-big:has-text("Conferma")');
   await page.waitForSelector(".inv-msg.ok", { timeout: 8000 });
@@ -51,7 +51,7 @@ const { bustaId, boxId } = JSON.parse(fs.readFileSync(process.env.S + "/ids.json
 
   // SCORPORA 1 box → 36 buste
   await page.goto(B + "/prodotti/" + boxId);
-  await page.click('.inv-actions button:has-text("Scorpora")');
+  await page.click('.inv-actions button:has-text("Apri box")');
   await page.click('button.inv-big:has-text("Conferma")');
   await page.waitForSelector(".inv-msg.ok", { timeout: 10000 }).catch(() => {});
   await page.waitForTimeout(600);
@@ -62,10 +62,10 @@ const { bustaId, boxId } = JSON.parse(fs.readFileSync(process.env.S + "/ids.json
 
   // RESO: i campi non si mescolano
   await page.goto(B + "/prodotti/" + bustaId);
-  await page.click('.inv-actions button:has-text("Diretta"), .inv-actions button:has-text("Vendita diretta")');
+  await page.click('.inv-actions button:has-text("Vendita al banco")');
   await page.fill('input[name=prezzo]', "16,50");
   await page.click('button.inv-big:has-text("Conferma")'); await page.waitForSelector(".inv-msg.ok"); await page.waitForTimeout(500);
-  await page.click('.inv-actions button:has-text("Reso")');
+  await page.click('.inv-actions button:has-text("Merce tornata")');
   ok("reso: nessun valore residuo di altri moduli", (await page.locator('input[name=nota]').inputValue()) === "" );
   await page.fill('input[name=nota]', "Cliente: busta aperta per errore");
   await page.selectOption('select[name=motivo]', "Errore di spedizione");

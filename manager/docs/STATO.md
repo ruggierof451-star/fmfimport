@@ -72,3 +72,9 @@ Query SQL con schema esplicito, scanner riscritto, etichette adattive, QR unific
 - **Reso a distanza di giorni** (totale o parziale): storna rimborso, costo e commissioni restituite; la merce rientra, va in quarantena o viene scartata; i canali si riallineano da soli. La vendita originale resta nello storico (tabella `SaleReturn`).
 - **Annullamento** di un ordine non ancora evaso: libera la merce, la riga diventa «Annullata» ed esce dai margini.
 - L'API del sito accetta `title` e `revenueCents` per riga; `orderRef` = numero ordine del sito.
+
+## Pulsanti con nomi chiari, modifica prodotto, collegamenti (28/12)
+- Operazioni rinominate con spiegazione: Aggiungi merce, Apri box, Registra ordine, Spedisci ordine, Vendita al banco, Sposta merce, Merce tornata (reso senza ordine), Correggi quantità (collezione, regalo, perdita, errore: sempre con motivo).
+- «Modifica scheda» (nome, espansione, lingua, soglie…): codice e QR non cambiano. «Archivia prodotto» solo a magazzino vuoto e senza collegamenti.
+- Integrazioni: collegamento prodotto ↔ inserzione sito/TikTok dall'interfaccia.
+- Build: lock consultivo Prisma disattivato (solo ambiente di prova) + 3 tentativi, per il timeout P1002 su Neon.

@@ -742,3 +742,51 @@ export function associateLine(p: { actor: string; channel: string; orderRef: str
     return { reservationId };
   });
 }
+
+
+export interface SkuEdit { name?: string; setName?: string | null; language?: string | null; format?: string | null; edition?: string | null; condition?: string | null; lowStockAt?: number; safetyThreshold?: number; grade?: string | null }
+
+/** Modifica della scheda: il codice interno e il QR non cambiano mai (sono già sulle etichette). Le quantità si correggono con «Correggi quantità». */
+export async function updateSku(skuId: string, e: SkuEdit) {
+  const cur = await prisma.invSku.findUnique({ where: { id: skuId } });
+  if (!cur) throw new InvError("NOT_FOUND", "Prodotto inesistente.");
+  const data: Record<string, unknown> = {};
+  if (e.name !== undefined) { const n = e.name.trim(); if (n.length < 2) throw new InvError("INVALID", "Il nome è troppo corto."); data.name = n.slice(0, 160); }
+  for (const k of ["setName", "language", "format", "edition", "condition", "grade"] as const) if (e[k] !== undefined) data[k] = e[k]?.toString().trim() || null;
+  for (const k of ["lowStockAt", "safetyThreshold"] as const) if (e[k] !== undefined) { if (!Number.isInteger(e[k]) || e[k]! < 0 || e[k]! > 100000) throw new InvError("INVALID", "Soglia non valida."); data[k] = e[k]; }
+  await prisma.invSku.update({ where: { id: skuId }, data });
+  return { id: skuId };
+}
+
+/** Archivia (nasconde) un prodotto non più gestito: solo se non c'è merce né prenotazioni; non si cancella mai (storico). */
+export async function setSkuActive(skuId: string, active: boolean) {
+  if (!active) {
+    const b = await prisma.invBalance.findUnique({ where: { skuId } });
+    if (b && (b.onHand > 0 || b.reserved > 0 || b.blocked > 0)) throw new InvError("INVALID", `Il prodotto ha ancora merce (${b.onHand} fisici, ${b.reserved} riservati): azzera prima la giacenza con «Correggi quantità».`);
+    if (await prisma.invChannelListing.count({ where: { skuId } })) throw new InvError("INVALID", "Il prodotto è collegato a inserzioni di sito/TikTok: scollegale prima.");
+  }
+  await prisma.invSku.update({ where: { id: skuId }, data: { active } });
+  return { active };
+}
+
+/** Collega un prodotto a un'inserzione del sito o di TikTok. La quantità pubblicata parte subito (coda). */
+export async function createListing(p: { channel: "SITE" | "TIKTOK"; externalId: string; skuId: string; multiplier: number; simulated: boolean }) {
+  const externalId = p.externalId.trim();
+  if (!externalId) throw new InvError("INVALID", "Inserisci l'ID dell'inserzione/prodotto sul canale.");
+  if (!Number.isInteger(p.multiplier) || p.multiplier < 1 || p.multiplier > 1000) throw new InvError("INVALID", "Moltiplicatore non valido (1 = una unità per ogni pezzo venduto).");
+  if (await prisma.invChannelListing.findUnique({ where: { channel_externalId: { channel: p.channel, externalId } } })) throw new InvError("CONFLICT", "Questa inserzione è già collegata a un prodotto.");
+  const sku = await prisma.invSku.findUnique({ where: { id: p.skuId } });
+  if (!sku || !sku.active) throw new InvError("NOT_FOUND", "Prodotto non trovato o archiviato.");
+  return prisma.$transaction(async (tx) => {
+    const l = await tx.invChannelListing.create({ data: { channel: p.channel, externalId, skuId: p.skuId, multiplier: p.multiplier, simulated: p.simulated } });
+    await tx.invOutbox.create({ data: { listingId: l.id } });
+    return { id: l.id };
+  });
+}
+
+export async function deleteListing(listingId: string) {
+  const l = await prisma.invChannelListing.findUnique({ where: { id: listingId } });
+  if (!l) throw new InvError("NOT_FOUND", "Collegamento inesistente.");
+  await prisma.$transaction([prisma.invOutbox.deleteMany({ where: { listingId } }), prisma.invChannelListing.delete({ where: { id: listingId } })]);
+  return { id: listingId };
+}
