@@ -2,7 +2,7 @@ import { NextResponse, type NextRequest } from "next/server";
 import { COOKIE, verifyToken } from "@/lib/auth";
 
 /** Cancello: tutto richiede sessione tranne il login e le API con autenticazione propria (firma/bearer). */
-const OPEN = [/^\/login$/, /^\/api\/v1\//, /^\/api\/cron-magazzino$/, /^\/_next\//, /^\/favicon\.ico$/];
+const OPEN = [/^\/login$/, /^\/api\/salute$/, /^\/api\/v1\//, /^\/api\/cron-magazzino$/, /^\/_next\//, /^\/favicon\.ico$/];
 
 export async function proxy(req: NextRequest) {
   const { pathname, search } = req.nextUrl;

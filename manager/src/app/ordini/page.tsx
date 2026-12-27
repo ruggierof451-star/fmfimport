@@ -1,7 +1,5 @@
 import { prisma } from "@/lib/prisma";
-import { CommandButton } from "@/components/inv/forms";
-import { LiveStart, LiveEnd, LiveHold, AssociateRow } from "@/components/inv/live-panel";
-import { fulfillAction, releaseAction, resolveExceptionAction } from "@/lib/inventory/actions";
+import { LiveStart, LiveEnd, LiveHold, AssociateRow, FulfillButton, ReleaseButton, ResolveButton } from "@/components/inv/live-panel";
 
 export const dynamic = "force-dynamic";
 
@@ -27,7 +25,7 @@ export default async function OrdiniPage({ searchParams }: { searchParams: Promi
         <table className="admin"><thead><tr><th>Canale</th><th>Ordine</th><th>Prodotto</th><th>Da evadere</th><th>Stato</th><th></th></tr></thead>
           <tbody>{res.map((r) => { const open = r.qty - r.qtyFulfilled - r.qtyReleased; return (
             <tr key={r.id}><td>{r.channel}</td><td>{r.orderRef}{r.lineRef && ` / ${r.lineRef}`}</td><td>{r.sku.name}</td><td>{open}/{r.qty}</td><td><span className={`inv-pill ${r.status === "OPEN" ? "warn" : r.status === "FULFILLED" ? "ok" : ""}`}>{r.status}</span></td>
-              <td style={{ whiteSpace: "nowrap" }}>{open > 0 && <><CommandButton label="Uscita" run={(key) => fulfillAction({ key, reservationId: r.id })} /> <CommandButton label="Libera" confirmText="Liberare la prenotazione?" run={(key) => releaseAction({ key, reservationId: r.id })} /></>}</td></tr>); })}
+              <td style={{ whiteSpace: "nowrap" }}>{open > 0 && <><FulfillButton id={r.id} /> <ReleaseButton id={r.id} /></>}</td></tr>); })}
             {!res.length && <tr><td colSpan={6} className="muted">Nessuna prenotazione.</td></tr>}</tbody></table>
         <p className="muted" style={{ fontSize: 12 }}>I dati cliente non vengono mostrati in questa vista (può finire in diretta).</p>
       </div>
@@ -43,7 +41,7 @@ export default async function OrdiniPage({ searchParams }: { searchParams: Promi
       </div>
       <div className="admin-card">
         <h2 style={{ fontSize: 16 }}>Eccezioni da risolvere</h2>
-        {ex.length ? <table className="admin"><tbody>{ex.map((e) => <tr key={e.id}><td>{e.channel} {e.orderRef}</td><td>×{e.qty}</td><td>{e.reason}</td><td><CommandButton label="Chiudi" run={() => resolveExceptionAction(e.id)} /></td></tr>)}</tbody></table> : <p className="muted" style={{ margin: 0 }}>Nessuna eccezione: nessun ordine esterno è rimasto scoperto.</p>}
+        {ex.length ? <table className="admin"><tbody>{ex.map((e) => <tr key={e.id}><td>{e.channel} {e.orderRef}</td><td>×{e.qty}</td><td>{e.reason}</td><td><ResolveButton id={e.id} /></td></tr>)}</tbody></table> : <p className="muted" style={{ margin: 0 }}>Nessuna eccezione: nessun ordine esterno è rimasto scoperto.</p>}
         <p className="muted" style={{ fontSize: 12 }}>Un ordine esterno non coperto non viene mai annullato né rimborsato in automatico: decide l&apos;operatore.</p>
       </div>
     </div>

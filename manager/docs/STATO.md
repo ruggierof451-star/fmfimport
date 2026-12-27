@@ -63,3 +63,6 @@ INV_TEST_DATABASE_URL='postgresql://…/fmf_test?schema=manager' npm test
 - Collegamento del checkout del sito al ponte: preparato, **non attivato**.
 - Ordini di acquisto con ricezioni parziali: i carichi parziali esistono; manca l'ordine fornitore come documento a sé.
 - PWA offline per le bozze, foto delle carte singole, UI riconciliazione dedicata e modalità go-live a tre stati (oggi: simulatore/HTTP).
+
+## Correzioni beta 27/12 (vedi REPORT-CORREZIONI-BETA.md)
+Query SQL con schema esplicito, scanner riscritto, etichette adattive, QR unificato (aste/LIVE), form resi, pagina Ordini, diagnostica DB, suite end-to-end `e2e/`.

@@ -26,7 +26,7 @@ export function Scanner({ locations, role, onText }: { locations: { id: string; 
   const video = useRef<HTMLVideoElement>(null);
   const stream = useRef<MediaStream | null>(null);
   const raf = useRef(0);
-  const [cam, setCam] = useState<"off" | "on" | "denied" | "unsupported">("off");
+  const [cam, setCam] = useState<"off" | "starting" | "on" | "denied" | "unsupported" | "nocamera" | "busy">("off");
   const [query, setQuery] = useState("");
   const [results, setResults] = useState<SkuSummary[] | null>(null);
   const [err, setErr] = useState<string | null>(null);
@@ -34,13 +34,18 @@ export function Scanner({ locations, role, onText }: { locations: { id: string; 
   const paused = useRef(false);
   const [info, setInfo] = useState<string | null>(null);
 
+  const runId = useRef(0); // invalida avvii vecchi (doppio tocco, uscita dalla pagina, riapertura rapida)
+  const lastRead = useRef<{ v: string; t: number }>({ v: "", t: 0 });
+
   function stop() {
+    runId.current++;
     cancelAnimationFrame(raf.current);
     stream.current?.getTracks().forEach((t) => t.stop());
     stream.current = null;
-    setCam((c) => (c === "on" ? "off" : c));
+    if (video.current) video.current.srcObject = null;
+    setCam((c) => (c === "on" || c === "starting" ? "off" : c));
   }
-  useEffect(() => stop, []);
+  useEffect(() => () => stop(), []);
 
   function resolve(text: string) {
     setErr(null);
@@ -58,22 +63,37 @@ export function Scanner({ locations, role, onText }: { locations: { id: string; 
 
   async function startCamera() {
     setErr(null);
-    if (!navigator.mediaDevices?.getUserMedia) return setCam("unsupported");
+    if (cam === "starting" || stream.current) return; // niente doppi avvii
+    if (!window.isSecureContext || !navigator.mediaDevices?.getUserMedia) return setCam("unsupported");
+    const id = ++runId.current;
+    setCam("starting");
     try {
-      const s = await navigator.mediaDevices.getUserMedia({ video: { facingMode: { ideal: "environment" } }, audio: false });
+      // fotocamera posteriore se possibile; se il dispositivo non la sa scegliere, qualunque fotocamera
+      let s: MediaStream;
+      try { s = await navigator.mediaDevices.getUserMedia({ video: { facingMode: { ideal: "environment" }, width: { ideal: 1280 }, height: { ideal: 720 } }, audio: false }); }
+      catch (e) {
+        const n = (e as DOMException).name;
+        if (n === "NotAllowedError" || n === "SecurityError") throw e;
+        s = await navigator.mediaDevices.getUserMedia({ video: true, audio: false });
+      }
+      if (id !== runId.current) { s.getTracks().forEach((t) => t.stop()); return; } // l'utente ha chiuso nel frattempo
       stream.current = s;
-      setCam("on");
       paused.current = false;
-      const v = video.current!;
+      const v = video.current; // il <video> è sempre nel DOM: esiste prima dell'avvio
+      if (!v) throw new DOMException("Elemento video non disponibile", "InvalidStateError");
+      v.setAttribute("playsinline", "true"); v.muted = true;
       v.srcObject = s;
       await v.play();
+      if (id !== runId.current) return;
+      setCam("on");
       const BDc = (window as unknown as { BarcodeDetector?: new (o: object) => BD }).BarcodeDetector;
-      const det = BDc ? new BDc({ formats: ["qr_code"] }) : null;
+      let det: BD | null = null;
+      try { det = BDc ? new BDc({ formats: ["qr_code"] }) : null; } catch { det = null; }
       const jsQR = det ? null : (await import("jsqr")).default;
       const cv = document.createElement("canvas");
       const loop = async () => {
-        if (!stream.current || paused.current) return;
-        if (v.readyState >= 2) {
+        if (id !== runId.current || !stream.current || paused.current) return;
+        if (v.readyState >= 2 && v.videoWidth > 0) {
           let value: string | null = null;
           if (det) { try { value = (await det.detect(v))[0]?.rawValue ?? null; } catch { /* frame non leggibile */ } }
           else if (jsQR) {
@@ -83,35 +103,46 @@ export function Scanner({ locations, role, onText }: { locations: { id: string; 
             const d = ctx.getImageData(0, 0, cv.width, cv.height);
             value = jsQR(d.data, d.width, d.height)?.data ?? null;
           }
-          if (value) { paused.current = true; stop(); resolve(value); return; }
+          const now = Date.now();
+          if (value && !(value === lastRead.current.v && now - lastRead.current.t < 2500)) { // niente scansioni doppie involontarie
+            lastRead.current = { v: value, t: now };
+            paused.current = true; stop(); resolve(value); return;
+          }
         }
         raf.current = requestAnimationFrame(loop);
       };
       loop();
     } catch (e) {
-      setCam((e as DOMException).name === "NotAllowedError" ? "denied" : "unsupported");
+      stop();
+      const n = (e as DOMException).name;
+      setCam(n === "NotAllowedError" || n === "SecurityError" ? "denied" : n === "NotFoundError" || n === "OverconstrainedError" ? "nocamera" : n === "NotReadableError" || n === "AbortError" ? "busy" : "unsupported");
     }
   }
 
   async function onFile(f: File | undefined) {
     if (!f) return;
-    const text = await decodeImage(await createImageBitmap(f));
-    if (text) resolve(text); else setErr("Nessun QR leggibile nella foto.");
+    try {
+      const text = await decodeImage(await createImageBitmap(f));
+      if (text) resolve(text); else setErr("Nessun QR leggibile nella foto: avvicinati e inquadra solo l'etichetta.");
+    } catch { setErr("Impossibile leggere l'immagine."); }
   }
 
   return (
     <div style={{ display: "grid", gap: 14, maxWidth: 560 }}>
       <div className="admin-card">
+        {/* il video è sempre presente: l'avvio non dipende da un rendering successivo */}
+        <video ref={video} className="inv-video" playsInline muted style={{ display: cam === "on" ? "block" : "none" }} />
         {cam === "on" ? (
-          <>
-            <video ref={video} className="inv-video" playsInline muted />
-            <button className="btn btn-line" style={{ marginTop: 8, width: "100%" }} onClick={stop}>Ferma fotocamera</button>
-          </>
+          <button className="btn btn-line" style={{ marginTop: 8, width: "100%" }} onClick={stop}>Ferma fotocamera</button>
         ) : (
           <>
-            <button className="inv-big" onClick={startCamera}>Apri la fotocamera e scansiona</button>
-            <p className="muted" style={{ fontSize: 13, margin: "8px 0 0" }}>
-              {cam === "denied" ? "Permesso negato: usa la foto dalla galleria o la ricerca qui sotto." : cam === "unsupported" ? "Fotocamera non disponibile (occupata dalla diretta o browser non supportato): usa foto o ricerca." : "La fotocamera si usa solo dopo il tuo consenso e solo in questa schermata. Con la fotocamera normale del telefono il QR apre comunque la scheda."}
+            <button className="inv-big" onClick={startCamera} disabled={cam === "starting"}>{cam === "starting" ? "Avvio fotocamera…" : cam === "off" ? "Apri la fotocamera e scansiona" : "Riprova con la fotocamera"}</button>
+            <p className="muted" style={{ fontSize: 13, margin: "8px 0 0" }} role={cam === "off" ? undefined : "alert"}>
+              {cam === "denied" ? "Fotocamera bloccata. Su iPhone: tocca «aA» nella barra di Safari → Impostazioni sito web → Fotocamera → Consenti, poi ricarica. Se hai aggiunto l'app alla Home, riaprila da Safari. Intanto puoi usare «Scatta foto» o la galleria."
+                : cam === "nocamera" ? "Nessuna fotocamera trovata su questo dispositivo: usa la galleria o la ricerca."
+                : cam === "busy" ? "La fotocamera è occupata da un'altra app (es. la diretta): chiudila e riprova, oppure usa «Scatta foto»."
+                : cam === "unsupported" ? "Fotocamera non disponibile in questo browser o la pagina non è sicura (serve HTTPS): usa «Scatta foto», la galleria o la ricerca."
+                : "La fotocamera si usa solo dopo il tuo consenso e solo in questa schermata."}
             </p>
           </>
         )}
@@ -119,10 +150,16 @@ export function Scanner({ locations, role, onText }: { locations: { id: string; 
           <input value={query} onChange={(e) => setQuery(e.target.value)} onKeyDown={(e) => e.key === "Enter" && query && resolve(query)} placeholder="Cerca nome, codice o certificato" style={{ flex: 1, height: 46, border: "1px solid #bbb", borderRadius: 10, padding: "0 12px", fontSize: 16 }} />
           <button className="btn btn-dark" onClick={() => query && resolve(query)} disabled={pending}>Cerca</button>
         </div>
-        <label className="btn btn-line btn-sm" style={{ marginTop: 8, display: "inline-flex" }}>
-          Foto dalla galleria
-          <input type="file" accept="image/*" hidden onChange={(e) => onFile(e.target.files?.[0])} />
-        </label>
+        <div style={{ display: "flex", gap: 8, flexWrap: "wrap", marginTop: 8 }}>
+          <label className="btn btn-line btn-sm" style={{ display: "inline-flex" }}>
+            Scatta foto
+            <input type="file" accept="image/*" capture="environment" hidden onChange={(e) => { onFile(e.target.files?.[0]); e.target.value = ""; }} />
+          </label>
+          <label className="btn btn-line btn-sm" style={{ display: "inline-flex" }}>
+            Foto dalla galleria
+            <input type="file" accept="image/*" hidden onChange={(e) => { onFile(e.target.files?.[0]); e.target.value = ""; }} />
+          </label>
+        </div>
       </div>
       {info && <div className="inv-msg ok" role="status">{info}</div>}
       {err && <div className="inv-msg err">{err}</div>}

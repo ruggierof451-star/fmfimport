@@ -1,3 +1,4 @@
+import { tbl } from "@/lib/db-schema";
 import { Prisma } from "@/generated/prisma";
 import type { InvMovementType } from "@/generated/prisma";
 import { prisma } from "@/lib/prisma";
@@ -70,7 +71,7 @@ async function lockBalances(tx: Tx, skuIds: string[]): Promise<Map<string, { onH
   }
   await tx.invBalance.createMany({ data: ids.map((skuId) => ({ skuId })), skipDuplicates: true });
   const rows = await tx.$queryRaw<{ skuId: string; onHand: number; reserved: number; blocked: number }[]>(
-    Prisma.sql`SELECT "skuId","onHand","reserved","blocked" FROM "InvBalance" WHERE "skuId" IN (${Prisma.join(ids)}) ORDER BY "skuId" FOR UPDATE`,
+    Prisma.sql`SELECT "skuId","onHand","reserved","blocked" FROM ${tbl("InvBalance")} WHERE "skuId" IN (${Prisma.join(ids)}) ORDER BY "skuId" FOR UPDATE`,
   );
   return new Map(rows.map((r) => [r.skuId, { onHand: r.onHand, reserved: r.reserved, blocked: r.blocked }]));
 }
@@ -179,7 +180,7 @@ interface LotPart {
 /** Consuma lotti in ordine FIFO (o dal lotto indicato) e restituisce il costo storico attribuito. */
 async function consumeLots(tx: Tx, skuId: string, qty: number, preferredLotId?: string | null): Promise<{ parts: LotPart[]; costCents: number | null }> {
   const lots = await tx.$queryRaw<{ id: string; code: string | null; receivedQty: number; consumedQty: number; totalCostCents: number | null }[]>(
-    Prisma.sql`SELECT "id","code","receivedQty","consumedQty","totalCostCents" FROM "InvLot"
+    Prisma.sql`SELECT "id","code","receivedQty","consumedQty","totalCostCents" FROM ${tbl("InvLot")}
       WHERE "skuId" = ${skuId} AND "consumedQty" < "receivedQty"
       ORDER BY ${preferredLotId ? Prisma.sql`("id" = ${preferredLotId}) DESC,` : Prisma.empty} "createdAt" ASC, "id" ASC FOR UPDATE`,
   );

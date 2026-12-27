@@ -5,7 +5,7 @@ import { parseStockCsv } from "@/lib/inventory/csv-import";
 import type { Perm } from "@/lib/permissions";
 import * as svc from "@/lib/inventory/service";
 import { InvError } from "@/lib/inventory/service";
-import { findSkus, getSkuSummary, type SkuSummary } from "@/lib/inventory/queries";
+import { findSkus, getSkuSummary, resolveSkuId as resolveRaw, type SkuSummary } from "@/lib/inventory/queries";
 import { spreadCents } from "@/lib/inventory/money";
 import { prisma } from "@/lib/prisma";
 
@@ -15,6 +15,10 @@ async function actor(perm: Perm): Promise<string> {
   const a = await requirePerm(perm);
   if (!a) throw new InvError("INVALID", "Non hai i permessi per questa operazione.");
   return a.email;
+}
+
+async function resolveSkuId(text: string) {
+  try { return await resolveRaw(text); } catch (e) { throw new InvError("NOT_FOUND", (e as Error).message); }
 }
 
 async function wrap<T>(perm: Perm, fn: (who: string) => Promise<T>, message?: (r: T) => string): Promise<ActionResult<T>> {
@@ -137,7 +141,7 @@ export async function aliasAction(input: { text: string; skuId: string }) {
 }
 
 export async function associateLineAction(input: { channel: string; orderRef: string; lineRef: string; skuId: string }) {
-  return wrap("stock", (who) => svc.associateLine({ ...input, actor: who }), () => "Riga associata e riservata.");
+  return wrap("stock", async (who) => svc.associateLine({ ...input, skuId: (await resolveSkuId(input.skuId)).id, actor: who }), () => "Riga associata e riservata.");
 }
 
 export async function createLiveAction(input: { name: string; roomId?: string }) {
@@ -153,7 +157,7 @@ export async function endLiveAction(id: string) {
   }, () => "LIVE chiusa: esemplari non venduti liberati.");
 }
 export async function holdLiveAction(input: { liveSessionId: string; skuId: string }) {
-  return wrap("stock", (who) => svc.holdForLive({ ...input, actor: who }), () => "Esemplare riservato per la LIVE.");
+  return wrap("stock", async (who) => svc.holdForLive({ ...input, skuId: (await resolveSkuId(input.skuId)).id, actor: who }), () => "Esemplare riservato per la LIVE.");
 }
 
 /** Anteprima: non scrive nulla. */

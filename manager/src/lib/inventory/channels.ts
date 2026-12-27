@@ -1,3 +1,4 @@
+import { tbl } from "@/lib/db-schema";
 import { Prisma } from "@/generated/prisma";
 import { prisma } from "@/lib/prisma";
 import { availableOf, isUniqueViolation, publishableQty, reserveStock, releaseReservation } from "@/lib/inventory/service";
@@ -72,7 +73,7 @@ export async function processOutbox(adapterOverride?: ChannelAdapter, opts: { no
   // 1) Prende in carico le righe dovute con un lease breve (nessuna transazione aperta durante le chiamate esterne).
   const claimed = await prisma.$transaction(async (tx) => {
     const rows = await tx.$queryRaw<{ id: string; listingId: string; attempts: number }[]>(
-      Prisma.sql`SELECT "id","listingId","attempts" FROM "InvOutbox" WHERE "status"='PENDING' AND "nextAttemptAt" <= ${now} ORDER BY "createdAt" ASC LIMIT ${opts.limit ?? 100} FOR UPDATE SKIP LOCKED`,
+      Prisma.sql`SELECT "id","listingId","attempts" FROM ${tbl("InvOutbox")} WHERE "status"='PENDING' AND "nextAttemptAt" <= ${now} ORDER BY "createdAt" ASC LIMIT ${opts.limit ?? 100} FOR UPDATE SKIP LOCKED`,
     );
     if (rows.length) await tx.invOutbox.updateMany({ where: { id: { in: rows.map((r) => r.id) } }, data: { nextAttemptAt: new Date(now.getTime() + LEASE_MS) } });
     return rows;

@@ -130,3 +130,18 @@ export async function currentRevision(): Promise<string> {
   ]);
   return `${m._max.seq ?? 0}.${e}.${o._count}.${o._max.doneAt?.getTime() ?? 0}`;
 }
+
+/**
+ * Risolve UN articolo da qualunque forma di identificazione (QR/URL dell'etichetta, token, ID interno, codice, certificato, alias).
+ * Usato da aste, LIVE e associazioni: lo stesso QR valido ovunque. Se il testo è ambiguo non indovina: errore chiaro.
+ */
+export async function resolveSkuId(text: string): Promise<{ id: string; name: string }> {
+  const t = text.trim();
+  if (!t) throw new Error("Inserisci o scansiona un articolo.");
+  const byId = /^c[a-z0-9]{20,}$/.test(t) ? await prisma.invSku.findUnique({ where: { id: t }, select: { id: true, name: true } }) : null;
+  if (byId) return byId;
+  const found = await findSkus(t, 3);
+  if (found.length === 1) return { id: found[0].id, name: found[0].name };
+  if (found.length === 0) throw new Error("Articolo non riconosciuto: scansiona il QR dell'etichetta o usa il codice.");
+  throw new Error(`Più articoli corrispondono (${found.map((f) => f.code).join(", ")}): usa il QR o il codice esatto.`);
+}

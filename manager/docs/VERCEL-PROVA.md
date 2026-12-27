@@ -5,7 +5,7 @@ Il sito fmfcards.com non viene toccato: stesso repository, ma progetto, variabil
 
 ## 1. Database di prova (Neon) — NON quello del sito
 1. Su neon.tech crea un **nuovo progetto** (es. `fmf-manager-prova`), regione Europa. Non usare il progetto del sito.
-2. Copia la stringa di connessione (con `?sslmode=require`) e **aggiungi in fondo `&schema=manager`**.
+2. Nella finestra «Connect» **disattiva «Connection pooling»** e copia la stringa **diretta** (l'host NON contiene `-pooler`): le migrazioni e i blocchi di riga del magazzino richiedono una connessione normale. Poi copia la stringa (con `?sslmode=require`) e **aggiungi in fondo `&schema=manager`**.
    Esempio di forma (valori finti): `postgresql://utente:password@host.neon.tech/neondb?sslmode=require&schema=manager`
 3. Non incollare mai la stringa in chat né nel repository: va solo nelle variabili di Vercel (passo 3).
 
@@ -40,6 +40,9 @@ Il build rifiuta di migrare se `DATABASE_URL` non contiene `schema=manager`. In 
 3. Apri l'URL su PC e iPhone, accedi. Aggiungi alla schermata Home da Safari (Condividi → Aggiungi a Home).
 4. La fotocamera dell'iPhone funziona perché l'URL è HTTPS.
 5. Dati dimostrativi (facoltativo, solo DB di prova): `npm run inv:demo` (rifiuta database non locali/produzione se non esplicitamente di prova).
+
+## 4-bis. Controllo di stato
+Apri `https://….vercel.app/api/salute`: deve rispondere `{"ok":true}`. Se risponde 503 (o in app compare il riquadro rosso «Database non pronto»), le migrazioni non sono state applicate: verifica `MANAGER_RUN_MIGRATIONS=1`, che `DATABASE_URL` contenga `schema=manager` e rifai il deploy.
 
 ## 5. Cosa NON fare
 - Non impostare `DATABASE_URL` del sito in questo progetto.

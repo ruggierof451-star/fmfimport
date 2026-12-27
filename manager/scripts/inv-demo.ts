@@ -4,6 +4,7 @@
  *   npm run inv:demo -- reset  rimuove i soli dati DEMO-
  * Rifiuta di girare con NODE_ENV=production o su un database non locale.
  */
+import { tblSql } from "../src/lib/db-schema";
 import "dotenv/config";
 
 const url = process.env.DATABASE_URL ?? "";
@@ -23,9 +24,9 @@ async function main() {
     await prisma.invChannelListing.deleteMany({ where: { skuId: { in: ids } } });
     await prisma.invException.deleteMany({ where: { skuId: { in: ids } } });
     // i movimenti sono append-only: solo in sviluppo, e solo per i dati DEMO-, il proprietario sospende il trigger
-    await prisma.$executeRawUnsafe('ALTER TABLE "InvMovement" DISABLE TRIGGER inv_movement_no_update');
+    await prisma.$executeRawUnsafe(`ALTER TABLE ${tblSql("InvMovement")} DISABLE TRIGGER inv_movement_no_update`);
     await prisma.invMovement.deleteMany({ where: { skuId: { in: ids } } });
-    await prisma.$executeRawUnsafe('ALTER TABLE "InvMovement" ENABLE TRIGGER inv_movement_no_update');
+    await prisma.$executeRawUnsafe(`ALTER TABLE ${tblSql("InvMovement")} ENABLE TRIGGER inv_movement_no_update`);
     await prisma.invReservation.deleteMany({ where: { skuId: { in: ids } } });
     await prisma.invReceiptLine.deleteMany({ where: { skuId: { in: ids } } });
     await prisma.invLot.updateMany({ where: { id: { in: lots } }, data: { parentLotId: null } });

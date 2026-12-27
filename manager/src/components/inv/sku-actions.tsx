@@ -15,8 +15,10 @@ export function SkuActions({ initial, locations, onChanged, role = "ADMIN" }: { 
   const [sku, setSku] = useState(initial);
   const [mode, setMode] = useState<Mode | null>(null);
   const [qty, setQty] = useState("1");
-  const [text, setText] = useState("");
-  const [text2, setText2] = useState("");
+  // un campo = uno stato: nessun valore può "scivolare" da una modalità all'altra (es. nota del reso nel prezzo)
+  const EMPTY = { cost: "", orderRef: "", price: "", note: "", delta: "", reason: "", returnWhy: "Cliente ha cambiato idea" };
+  const [f, setF] = useState(EMPTY);
+  const setField = (k: keyof typeof EMPTY) => (e: React.ChangeEvent<HTMLInputElement | HTMLSelectElement>) => setF((o) => ({ ...o, [k]: e.target.value }));
   const [channel, setChannel] = useState("TIKTOK");
   const [resId, setResId] = useState("");
   const [toLoc, setToLoc] = useState("");
@@ -32,6 +34,7 @@ export function SkuActions({ initial, locations, onChanged, role = "ADMIN" }: { 
     setMode(m === mode ? null : m);
     typed.current = false;
     setQty("1");
+    setF(EMPTY);
     setMsg(null);
     key.current = uid();
     if (m === "uscita" && sku.openReservations[0]) setResId(sku.openReservations[0].id);
@@ -58,7 +61,7 @@ export function SkuActions({ initial, locations, onChanged, role = "ADMIN" }: { 
       case "uscita": b.onHand -= n; b.reserved -= n; break;
       case "diretta": b.onHand -= n; break;
       case "reso": b.onHand += n; if (disp === "QUARANTINE") b.blocked += n; if (disp === "DISCARD") b.onHand -= n; break;
-      case "rettifica": b.onHand += parseInt(text2 || "0", 10) || 0; break;
+      case "rettifica": b.onHand += parseInt(f.delta || "0", 10) || 0; break;
     }
     return { ...b, available: b.onHand - b.reserved - b.blocked };
   })();
@@ -68,30 +71,30 @@ export function SkuActions({ initial, locations, onChanged, role = "ADMIN" }: { 
     start(async () => {
       let r: A.ActionResult<unknown>;
       switch (mode) {
-        case "carica": r = await A.receiveAction({ key: k, reference: "Carico rapido", lines: [{ skuId: sku.id, qty: n, unitCostCents: parseEurToCents(text) }] }); break;
+        case "carica": r = await A.receiveAction({ key: k, reference: "Carico rapido", lines: [{ skuId: sku.id, qty: n, unitCostCents: parseEurToCents(f.cost) }] }); break;
         case "scorpora": { const h = await A.holdForOpeningAction({ key: `${k}-h`, boxSkuId: sku.id, qty: n }); if (!h.ok) { r = h; break; }
           const hid = (h.data as { reservationId?: string } | undefined)?.reservationId;
           r = await A.openBoxAction({ key: k, boxSkuId: sku.id, qty: n, holdReservationId: hid }); break; }
-        case "ordine": r = await A.reserveAction({ key: k, skuId: sku.id, qty: n, channel, orderRef: text.trim() || `banco-${k.slice(0, 6)}` }); break;
+        case "ordine": r = await A.reserveAction({ key: k, skuId: sku.id, qty: n, channel, orderRef: f.orderRef.trim() || `banco-${k.slice(0, 6)}` }); break;
         case "uscita": r = await A.fulfillAction({ key: k, reservationId: resId, qty: n }); break;
-        case "diretta": { const c = parseEurToCents(text); if (c == null) { r = { ok: false, error: "Inserisci il prezzo incassato." }; break; } r = await A.sellDirectAction({ key: k, skuId: sku.id, qty: n, revenueCents: c }); break; }
+        case "diretta": { const c = parseEurToCents(f.price); if (c == null) { r = { ok: false, error: "Inserisci il prezzo incassato." }; break; } r = await A.sellDirectAction({ key: k, skuId: sku.id, qty: n, revenueCents: c }); break; }
         case "trasferisci": r = await A.transferAction({ key: k, skuId: sku.id, qty: n, fromLocationId: sku.locations[0]?.id ?? "", toLocationId: toLoc }); break;
-        case "reso": r = await A.returnAction({ key: k, skuId: sku.id, qty: n, disposition: disp, reason: text }); break;
-        case "rettifica": r = await A.adjustAction({ key: k, skuId: sku.id, delta: parseInt(text2 || "0", 10), reason: text }); break;
+        case "reso": r = await A.returnAction({ key: k, skuId: sku.id, qty: n, disposition: disp, reason: f.note.trim() ? `${f.returnWhy}: ${f.note.trim()}` : f.returnWhy }); break;
+        case "rettifica": r = await A.adjustAction({ key: k, skuId: sku.id, delta: parseInt(f.delta || "0", 10), reason: f.reason }); break;
         default: return;
       }
       if (r.ok) {
         const fresh = await A.refreshSkuAction(sku.id);
         if (fresh.ok && fresh.data) { setSku(fresh.data); onChanged?.(fresh.data); }
         setMsg({ ok: true, text: r.message ?? "Fatto." });
-        setMode(null); setQty("1"); setText(""); setText2(""); key.current = uid();
+        setMode(null); setQty("1"); setF(EMPTY); key.current = uid();
       } else setMsg({ ok: false, text: r.error });
     });
   }
 
   const isBox = sku.kind === "BOX";
   const needsQty = mode && mode !== "rettifica";
-  const valid = !!mode && online && !pending && (mode === "rettifica" ? (parseInt(text2 || "0", 10) || 0) !== 0 && text.trim() !== "" : n > 0) && (mode !== "uscita" || !!resId) && (mode !== "trasferisci" || !!toLoc);
+  const valid = !!mode && online && !pending && (mode === "rettifica" ? (parseInt(f.delta || "0", 10) || 0) !== 0 && f.reason.trim() !== "" : n > 0) && (mode !== "uscita" || !!resId) && (mode !== "trasferisci" || !!toLoc);
 
   return (
     <div className="admin-card">
@@ -142,21 +145,22 @@ export function SkuActions({ initial, locations, onChanged, role = "ADMIN" }: { 
               </div>
             </>
           )}
-          {mode === "carica" && <label className="inv-field">Costo unitario € (facoltativo: vuoto = “da completare”)<input inputMode="decimal" value={text} onChange={(e) => setText(e.target.value)} placeholder="es. 380,00" /></label>}
+          {mode === "carica" && <label className="inv-field">Costo unitario € (facoltativo: vuoto = “da completare”)<input name="costo" autoComplete="off" inputMode="decimal" value={f.cost} onChange={setField("cost")} placeholder="es. 380,00" /></label>}
           {mode === "ordine" && (<>
             <label className="inv-field">Canale<select value={channel} onChange={(e) => setChannel(e.target.value)}><option value="TIKTOK">TikTok Shop</option><option value="SITE">Sito</option><option value="MANUAL">Manuale</option></select></label>
-            <label className="inv-field">Riferimento ordine<input value={text} onChange={(e) => setText(e.target.value)} placeholder="es. numero ordine" /></label>
+            <label className="inv-field">Riferimento ordine<input name="ordine" autoComplete="off" value={f.orderRef} onChange={setField("orderRef")} placeholder="es. numero ordine" /></label>
           </>)}
           {mode === "uscita" && <label className="inv-field">Prenotazione<select value={resId} onChange={(e) => setResId(e.target.value)}>{sku.openReservations.map((r) => <option key={r.id} value={r.id}>{r.channel} {r.orderRef} · da evadere {r.open}</option>)}</select></label>}
-          {mode === "diretta" && <label className="inv-field">Prezzo incassato totale € (IVA inclusa)<input inputMode="decimal" value={text} onChange={(e) => setText(e.target.value)} /></label>}
+          {mode === "diretta" && <label className="inv-field">Prezzo incassato totale € (IVA inclusa)<input name="prezzo" autoComplete="off" inputMode="decimal" value={f.price} onChange={setField("price")} /></label>}
           {mode === "trasferisci" && <label className="inv-field">Verso<select value={toLoc} onChange={(e) => setToLoc(e.target.value)}><option value="">—</option>{locations.filter((l) => l.id !== sku.locations[0]?.id).map((l) => <option key={l.id} value={l.id}>{l.name}</option>)}</select></label>}
           {mode === "reso" && (<>
             <label className="inv-field">Esito controllo<select value={disp} onChange={(e) => setDisp(e.target.value as typeof disp)}><option value="QUARANTINE">In quarantena (da controllare)</option><option value="RESTOCK">Rientra vendibile</option><option value="DISCARD">Non rientra (danneggiato)</option></select></label>
-            <label className="inv-field">Nota<input value={text} onChange={(e) => setText(e.target.value)} /></label>
+            <label className="inv-field">Motivo del reso<select name="motivo" value={f.returnWhy} onChange={setField("returnWhy")}><option>Cliente ha cambiato idea</option><option>Prodotto difettoso o danneggiato</option><option>Errore di spedizione</option><option>Rifiutato alla consegna</option><option>Altro</option></select></label>
+            <label className="inv-field">Nota (facoltativa)<input name="nota" autoComplete="off" value={f.note} onChange={setField("note")} /></label>
           </>)}
           {mode === "rettifica" && (<>
-            <label className="inv-field">Variazione (es. -2 o +3)<input inputMode="numeric" value={text2} onChange={(e) => setText2(e.target.value.replace(/[^0-9+-]/g, ""))} /></label>
-            <label className="inv-field">Motivo (obbligatorio)<input value={text} onChange={(e) => setText(e.target.value)} /></label>
+            <label className="inv-field">Variazione (es. -2 o +3)<input name="variazione" autoComplete="off" inputMode="numeric" value={f.delta} onChange={(e) => setF((o) => ({ ...o, delta: e.target.value.replace(/[^0-9+-]/g, "") }))} /></label>
+            <label className="inv-field">Motivo (obbligatorio)<input name="motivo-rettifica" autoComplete="off" value={f.reason} onChange={setField("reason")} /></label>
           </>)}
 
           {mode !== "trasferisci" && (
