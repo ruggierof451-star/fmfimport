@@ -62,7 +62,7 @@ export function LiveSync() {
       }
     }
     tick();
-    const t = setInterval(tick, 3000);
+    const t = setInterval(tick, 8000);
     const v = () => !document.hidden && tick();
     document.addEventListener("visibilitychange", v);
     return () => { stop = true; clearInterval(t); document.removeEventListener("visibilitychange", v); };

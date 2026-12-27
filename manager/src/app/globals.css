@@ -68,3 +68,4 @@ h1{font-size:22px}
 .mgr-top .who{font-size:12px;font-weight:500;color:var(--muted)}
 @media(max-width:900px){.inv-tabs{display:none}}
 .inv-actions button{line-height:1.2;padding:6px 8px;height:auto;min-height:58px}
+@keyframes sk{0%{background-position:200% 0}100%{background-position:-200% 0}}

@@ -7,7 +7,17 @@ const REQUIRED = ["InvSku", "InvBalance", "InvStock", "InvLot", "InvMovement", "
 export interface DbHealth { ok: boolean; schema: string; missing: string[]; migrations: number | null; problem?: string }
 
 /** Diagnostica: lo schema esiste, le tabelle ci sono, le migrazioni risultano applicate. Nessun dato sensibile. */
+let okUntil = 0;
+let lastOk: DbHealth | null = null;
+/** Se lo schema era a posto, non lo si ricontrolla a ogni pagina (2-3 query): vale 5 minuti. Un problema si ricontrolla sempre. */
 export async function dbHealth(): Promise<DbHealth> {
+  if (lastOk && Date.now() < okUntil) return lastOk;
+  const h = await dbHealthUncached();
+  if (h.ok) { lastOk = h; okUntil = Date.now() + 5 * 60_000; } else { lastOk = null; }
+  return h;
+}
+
+export async function dbHealthUncached(): Promise<DbHealth> {
   let schema = "?";
   try {
     schema = managerSchema();

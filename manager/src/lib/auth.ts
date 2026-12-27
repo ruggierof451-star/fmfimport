@@ -1,4 +1,5 @@
 import { cookies, headers } from "next/headers";
+import { cache } from "react";
 import { SignJWT, jwtVerify } from "jose";
 import bcrypt from "bcryptjs";
 import { prisma } from "@/lib/prisma";
@@ -67,7 +68,8 @@ export async function logout() { (await cookies()).delete(COOKIE); }
 export interface CurrentUser { id: string; email: string; role: Role }
 
 /** Utente della sessione con ruolo RILETTO dal database a ogni richiesta (un account disattivato perde l'accesso subito). */
-export async function currentUser(): Promise<CurrentUser | null> {
+/** Una sola lettura per richiesta: layout, pagina e azioni condividono lo stesso risultato. */
+export const currentUser = cache(async function currentUser(): Promise<CurrentUser | null> {
   const t = (await cookies()).get(COOKIE)?.value;
   const s = t ? await verifyToken(t) : null;
   if (!s) return null;
@@ -80,7 +82,7 @@ export async function currentUser(): Promise<CurrentUser | null> {
     const rows = await prisma.$queryRaw<{ role: string }[]>`SELECT "role"::text AS "role" FROM public."User" WHERE "id" = ${s.userId} LIMIT 1`;
     return rows[0]?.role === "ADMIN" ? { id: s.userId, email: s.email, role: "ADMIN" } : null;
   } catch { return null; }
-}
+});
 
 /** Utente con il permesso richiesto, altrimenti null. */
 export async function requirePerm(perm: Perm): Promise<CurrentUser | null> {

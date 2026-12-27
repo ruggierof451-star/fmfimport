@@ -24,7 +24,7 @@ export default async function VenditePage({ searchParams }: { searchParams: Prom
     take: 150,
   });
   const names = new Map((await prisma.invSku.findMany({ where: { id: { in: rows.map((r) => r.skuId).filter(Boolean) as string[] } }, select: { id: true, name: true } })).map((s) => [s.id, s.name]));
-  const resv = await prisma.invReservation.findMany({ where: { OR: rows.map((r) => ({ channel: r.channel, orderRef: r.orderRef, lineRef: r.lineRef })).slice(0, 150) }, select: { channel: true, orderRef: true, lineRef: true, qtyFulfilled: true } });
+  const resv = await prisma.invReservation.findMany({ where: { orderRef: { in: [...new Set(rows.map((r) => r.orderRef))] } }, select: { channel: true, orderRef: true, lineRef: true, qtyFulfilled: true } });
   const fulfilledOf = (r: (typeof rows)[number]) => resv.find((x) => x.channel === r.channel && x.orderRef === r.orderRef && x.lineRef === r.lineRef)?.qtyFulfilled ?? (r.fulfilledAt ? r.qty : 0);
   return (
     <div style={{ display: "grid", gap: 14 }}>

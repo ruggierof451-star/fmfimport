@@ -1,3 +1,5 @@
+import { Prisma } from "@/generated/prisma";
+import { tbl } from "@/lib/db-schema";
 import { prisma } from "@/lib/prisma";
 import { lotRemainingCost } from "@/lib/inventory/money";
 
@@ -123,12 +125,13 @@ export async function findSkus(text: string, limit = 12): Promise<SkuSummary[]> 
 
 /** Revisione globale: cambia a ogni scrittura (movimenti, eccezioni, coda canali). Usata dal polling "live". */
 export async function currentRevision(): Promise<string> {
-  const [m, e, o] = await Promise.all([
-    prisma.invMovement.aggregate({ _max: { seq: true } }),
-    prisma.invException.count(),
-    prisma.invOutbox.aggregate({ _max: { doneAt: true }, _count: true }),
-  ]);
-  return `${m._max.seq ?? 0}.${e}.${o._count}.${o._max.doneAt?.getTime() ?? 0}`;
+  // una sola andata al database (prima erano tre)
+  const [r] = await prisma.$queryRaw<{ seq: number | null; ex: bigint; ob: bigint; done: Date | null }[]>(Prisma.sql`SELECT
+    (SELECT max("seq") FROM ${tbl("InvMovement")}) AS seq,
+    (SELECT count(*) FROM ${tbl("InvException")}) AS ex,
+    (SELECT count(*) FROM ${tbl("InvOutbox")}) AS ob,
+    (SELECT max("doneAt") FROM ${tbl("InvOutbox")}) AS done`);
+  return `${r?.seq ?? 0}.${r?.ex ?? 0}.${r?.ob ?? 0}.${r?.done?.getTime() ?? 0}`;
 }
 
 /**

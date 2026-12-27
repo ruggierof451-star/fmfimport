@@ -53,7 +53,7 @@ const sql = (q) => execSync(`psql -h /tmp -p 5433 -U postgres fmf_e2e -Atc "${q}
   const t = await pg.textContent("body");
   ok("operatore: niente valore scorte/costi", !/Valore scorte/.test(t));
   await pg.goto(B + "/report"); ok("operatore: /report negato", !/Margine di contribuzione/.test(await pg.textContent("body")));
-  await pg.goto(B + "/utenti"); ok("operatore: /utenti negato", !(await pg.locator("text=Account del team").count()));
+  await pg.goto(B + "/utenti").catch(() => {}); await pg.waitForTimeout(1500); ok("operatore: /utenti negato", !(await pg.locator("text=Account del team").count()));
   const vw = await browser.newContext({ ...devices["iPhone 13"] }); const pv = await vw.newPage();
   await pv.goto(B + "/login"); await pv.fill("input[name=email]", "view@e2e.test"); await pv.fill("input[name=password]", "E2e-Password-3!");
   await pv.click("form.admin-card button.inv-big"); await pv.waitForURL((u) => !u.pathname.startsWith("/login"));

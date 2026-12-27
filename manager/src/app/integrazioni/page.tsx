@@ -12,7 +12,7 @@ export default async function IntegrazioniPage() {
   ]);
   return (
     <div style={{ display: "grid", gap: 16 }}>
-      <div className="admin-card"><b>Modalità attuale: simulazione.</b> Nessuna scrittura verso TikTok Shop o sito reale. TikTok Shop: credenziali non ancora configurate.</div>
+      <div className="admin-card"><b>Stato:</b> finché non colleghi sito e TikTok Shop, il gestionale non scrive nulla su canali reali. TikTok Shop: credenziali non ancora configurate. Guida: docs/GUIDA-INTEGRAZIONI.md.</div>
       <div className="admin-card"><ListingForm simAllowed={simEnabled()} /></div>
       <div className="admin-card" style={{ overflowX: "auto" }}>
         <h2 style={{ fontSize: 16 }}>Associazioni SKU ↔ inserzioni</h2>
