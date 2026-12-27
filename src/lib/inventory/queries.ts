@@ -1,0 +1,103 @@
+import { prisma } from "@/lib/prisma";
+import { lotRemainingCost } from "@/lib/inventory/money";
+
+/** Valore residuo al costo per SKU (solo lotti con costo noto), in centesimi. */
+export async function stockValueBySku(): Promise<Map<string, number>> {
+  const lots = await prisma.invLot.findMany({ where: { totalCostCents: { not: null } }, select: { skuId: true, receivedQty: true, consumedQty: true, totalCostCents: true } });
+  const m = new Map<string, number>();
+  for (const l of lots) {
+    if (l.consumedQty >= l.receivedQty) continue;
+    m.set(l.skuId, (m.get(l.skuId) ?? 0) + lotRemainingCost(l.totalCostCents!, l.receivedQty, l.consumedQty));
+  }
+  return m;
+}
+
+export function qrOrigin(): string {
+  return (process.env.INV_QR_ORIGIN || process.env.SITE_URL || "https://www.fmfcards.com").replace(/\/$/, "");
+}
+export function qrUrl(token: string): string {
+  return `${qrOrigin()}/q/${token}`;
+}
+
+/** Estrae il token FMF da un link /q/<id> o da un testo qualsiasi (ricerca per codice, certificato). */
+export function parseScanned(text: string): { token?: string; raw: string } {
+  const raw = text.trim();
+  const m = raw.match(/\/q\/([A-Za-z0-9_-]{16,})(?:[/?#]|$)/);
+  if (m) return { token: m[1], raw };
+  if (/^[A-Za-z0-9_-]{22}$/.test(raw)) return { token: raw, raw };
+  return { raw };
+}
+
+export interface SkuSummary {
+  id: string;
+  code: string;
+  name: string;
+  kind: string;
+  game: string;
+  language: string | null;
+  format: string | null;
+  setName: string | null;
+  qrToken: string;
+  onHand: number;
+  reserved: number;
+  blocked: number;
+  available: number;
+  lowStockAt: number;
+  locations: { id: string; code: string; name: string; qty: number }[];
+  openReservations: { id: string; channel: string; orderRef: string; lineRef: string; open: number }[];
+  composition: { childId: string; childName: string; childCode: string; units: number } | null;
+}
+
+export async function getSkuSummary(where: { id?: string; qrToken?: string; code?: string }): Promise<SkuSummary | null> {
+  const s = await prisma.invSku.findFirst({
+    where,
+    include: {
+      balance: true,
+      stocks: { where: { qty: { gt: 0 } }, include: { location: true } },
+      reservations: { where: { status: "OPEN" }, orderBy: { createdAt: "asc" } },
+      parentOf: { where: { active: true }, include: { child: true }, take: 1 },
+    },
+  });
+  if (!s) return null;
+  const b = s.balance ?? { onHand: 0, reserved: 0, blocked: 0 };
+  const comp = s.parentOf[0];
+  return {
+    id: s.id, code: s.code, name: s.name, kind: s.kind, game: s.game, language: s.language, format: s.format, setName: s.setName, qrToken: s.qrToken,
+    onHand: b.onHand, reserved: b.reserved, blocked: b.blocked, available: b.onHand - b.reserved - b.blocked, lowStockAt: s.lowStockAt,
+    locations: s.stocks.map((x) => ({ id: x.locationId, code: x.location.code, name: x.location.name, qty: x.qty })),
+    openReservations: s.reservations.map((r) => ({ id: r.id, channel: r.channel, orderRef: r.orderRef, lineRef: r.lineRef, open: r.qty - r.qtyFulfilled - r.qtyReleased })).filter((r) => r.open > 0),
+    composition: comp ? { childId: comp.childSkuId, childName: comp.child.name, childCode: comp.child.code, units: comp.unitsPerParent } : null,
+  };
+}
+
+/** Ricerca per token, codice, certificato o testo libero nel nome. */
+export async function findSkus(text: string, limit = 12): Promise<SkuSummary[]> {
+  const { token, raw } = parseScanned(text);
+  if (token) {
+    const one = await getSkuSummary({ qrToken: token });
+    if (one) return [one];
+  }
+  if (!raw) return [];
+  const rows = await prisma.invSku.findMany({
+    where: { active: true, OR: [{ code: { contains: raw, mode: "insensitive" } }, { name: { contains: raw, mode: "insensitive" } }, { certNumber: raw }, { setName: { contains: raw, mode: "insensitive" } }] },
+    orderBy: { name: "asc" },
+    take: limit,
+    select: { id: true },
+  });
+  const out: SkuSummary[] = [];
+  for (const r of rows) {
+    const s = await getSkuSummary({ id: r.id });
+    if (s) out.push(s);
+  }
+  return out;
+}
+
+/** Revisione globale: cambia a ogni scrittura (movimenti, eccezioni, coda canali). Usata dal polling "live". */
+export async function currentRevision(): Promise<string> {
+  const [m, e, o] = await Promise.all([
+    prisma.invMovement.aggregate({ _max: { seq: true } }),
+    prisma.invException.count(),
+    prisma.invOutbox.aggregate({ _max: { doneAt: true }, _count: true }),
+  ]);
+  return `${m._max.seq ?? 0}.${e}.${o._count}.${o._max.doneAt?.getTime() ?? 0}`;
+}

@@ -130,7 +130,7 @@ model Product {
   // Prezzo pubblico: unico, impostato a mano dall'admin, SEMPRE IVA inclusa. Nessun calcolo
   // automatico da costo/margine: è il prezzo mostrato a tutti i clienti (null = non ancora in vendita).
   // Per i booster box giapponesi è anche il prezzo "con pellicola" (sigillato).
-  priceCents Int?
+  priceCents         Int?
   // Prezzo dedicato ai rivenditori approvati (ruolo RESELLER), impostato a mano dall'admin,
   // SEMPRE IVA inclusa. Se null, il rivenditore vede il prezzo pubblico come tutti gli altri.
   resellerPriceCents Int?
@@ -155,8 +155,8 @@ model Product {
   priceManual       Boolean          @default(false)
 
   // Disponibilità
-  stockQty            Int? // null = disponibilità non tracciata, 0 = esaurito, >0 = quantità nota
-  stockLastCheckedAt  DateTime?
+  stockQty           Int? // null = disponibilità non tracciata, 0 = esaurito, >0 = quantità nota
+  stockLastCheckedAt DateTime?
 
   /// Peso di UNA unità (confezione sigillata), in grammi: serve a calcolare il peso totale
   /// del collo per generare l'etichetta di spedizione BRT. Null = non ancora pesato: in
@@ -164,19 +164,19 @@ model Product {
   /// dell'etichetta funziona comunque finché l'admin non compila il dato reale.
   weightGrams Int?
 
-  published  Boolean @default(true)
-  isNew      Boolean @default(false)
-  isPreorder Boolean @default(false)
-  stockAlerts StockAlert[]
+  published           Boolean      @default(true)
+  isNew               Boolean      @default(false)
+  isPreorder          Boolean      @default(false)
+  stockAlerts         StockAlert[]
   /// Data/periodo di uscita mostrato per i preordini (testo libero, es. "Marzo 2026" o "15/03/2026").
   preorderReleaseInfo String?
   // Scelto a mano dall'admin per la vetrina a ruota in cima alla home (massimo 3 prodotti).
-  heroFeatured Boolean @default(false)
+  heroFeatured        Boolean      @default(false)
   // Disponibilità: false = in magazzino (spedizione 1-3 giorni), true = su ordinazione
   // (importazione, circa 10-12 giorni lavorativi). Riquadro in scheda prodotto e filtro catalogo.
-  onOrder Boolean @default(false)
-  archived   Boolean   @default(false) // nascosto dal catalogo e dalla lista prodotti attivi, ma recuperabile
-  deletedAt  DateTime? // eliminazione "soft": il prodotto resta nel DB (serve per lo storico ordini) ma sparisce ovunque tranne che nella sezione "Eliminati"
+  onOrder             Boolean      @default(false)
+  archived            Boolean      @default(false) // nascosto dal catalogo e dalla lista prodotti attivi, ma recuperabile
+  deletedAt           DateTime? // eliminazione "soft": il prodotto resta nel DB (serve per lo storico ordini) ma sparisce ovunque tranne che nella sezione "Eliminati"
 
   matchStatus MatchStatus @default(UNMATCHED)
 
@@ -188,7 +188,7 @@ model Product {
   variants      ProductVariant[]
   resellerTiers ResellerPriceTier[]
 
-  createdAt DateTime @updatedAt @default(now())
+  createdAt DateTime @default(now()) @updatedAt
   updatedAt DateTime @updatedAt
 
   @@index([game, language, category])
@@ -201,13 +201,13 @@ model Product {
 model SupplierLink {
   id String @id @default(cuid())
 
-  supplierCode   String?
-  supplierName   String
-  costCents      Int?
+  supplierCode     String?
+  supplierName     String
+  costCents        Int?
   costVatTreatment CostVatTreatment @default(NET_OF_VAT)
-  stockQty       Int?
-  sourceUrl      String?
-  lastSeenAt     DateTime @default(now())
+  stockQty         Int?
+  sourceUrl        String?
+  lastSeenAt       DateTime         @default(now())
 
   product   Product? @relation(fields: [productId], references: [id])
   productId String?  @unique
@@ -234,29 +234,29 @@ model ProductChangeLog {
 }
 
 model SyncLog {
-  id          String      @id @default(cuid())
-  trigger     SyncTrigger
-  source      String // es. "csv-import", "xlsx-import", "manual-edit"
-  status      SyncStatus
-  startedAt   DateTime    @default(now())
-  finishedAt  DateTime?
-  createdCount   Int @default(0)
-  updatedCount   Int @default(0)
-  unavailableCount Int @default(0)
-  errorCount     Int @default(0)
-  notes       String?
-  triggeredBy String? // email admin, o "system" per le pianificate
+  id               String      @id @default(cuid())
+  trigger          SyncTrigger
+  source           String // es. "csv-import", "xlsx-import", "manual-edit"
+  status           SyncStatus
+  startedAt        DateTime    @default(now())
+  finishedAt       DateTime?
+  createdCount     Int         @default(0)
+  updatedCount     Int         @default(0)
+  unavailableCount Int         @default(0)
+  errorCount       Int         @default(0)
+  notes            String?
+  triggeredBy      String? // email admin, o "system" per le pianificate
 
   errors SyncError[]
 }
 
 model SyncError {
-  id          String   @id @default(cuid())
-  syncLog     SyncLog  @relation(fields: [syncLogId], references: [id])
-  syncLogId   String
-  identifier  String // codice o nome prodotto che ha causato l'errore
-  message     String
-  createdAt   DateTime @default(now())
+  id         String   @id @default(cuid())
+  syncLog    SyncLog  @relation(fields: [syncLogId], references: [id])
+  syncLogId  String
+  identifier String // codice o nome prodotto che ha causato l'errore
+  message    String
+  createdAt  DateTime @default(now())
 
   @@index([syncLogId])
 }
@@ -265,12 +265,12 @@ model SyncError {
 // configurato, questo è il modo affidabile per far arrivare le richieste: compaiono
 // subito nella dashboard admin invece di dipendere da un invio email esterno.
 model ContactMessage {
-  id        String   @id @default(cuid())
-  email     String
+  id          String   @id @default(cuid())
+  email       String
   orderNumber String?
-  message   String
-  read      Boolean  @default(false)
-  createdAt DateTime @default(now())
+  message     String
+  read        Boolean  @default(false)
+  createdAt   DateTime @default(now())
 
   @@index([read])
 }
@@ -283,7 +283,7 @@ model PricingSettings {
 
   // I prezzi del sito sono SEMPRE IVA INCLUSA. Questa aliquota serve solo a scorporare
   // la quota IVA mostrata in fattura; non cambia il totale pagato.
-  invoiceVatRateBps     Int     @default(2200) // 22,00%
+  invoiceVatRateBps          Int @default(2200) // 22,00%
   freeShippingThresholdCents Int @default(20000) // 200,00 €
   standardShippingFeeCents   Int @default(600) // 6,00 €
   /// Spedizione fissa per i prodotti "su ordinazione" (Product.onOrder = importazione, non
@@ -298,10 +298,10 @@ model PricingSettings {
 /// singola (id=1). Il PIN è salvato solo come hash bcrypt, mai in chiaro. Finché pinHash è
 /// null, al primo accesso l'admin è obbligato a crearne uno prima di poter usare il pannello.
 model AdminAccessPin {
-  id        Int      @id @default(1)
-  pinHash   String?
-  updatedAt DateTime @updatedAt
-  updatedBy String?
+  id             Int       @id @default(1)
+  pinHash        String?
+  updatedAt      DateTime  @updatedAt
+  updatedBy      String?
   /// Tentativi falliti consecutivi e blocco temporaneo (anti forza bruta su un PIN corto).
   failedAttempts Int       @default(0)
   lockedUntil    DateTime?
@@ -378,33 +378,33 @@ model PasswordResetToken {
 }
 
 model Address {
-  id        String  @id @default(cuid())
-  user      User    @relation(fields: [userId], references: [id])
-  userId    String
-  label     String?
-  fullName  String
-  street    String
+  id         String  @id @default(cuid())
+  user       User    @relation(fields: [userId], references: [id])
+  userId     String
+  label      String?
+  fullName   String
+  street     String
   postalCode String
-  city      String
-  province  String
-  country   String  @default("IT")
-  phone     String?
-  isDefault Boolean @default(false)
+  city       String
+  province   String
+  country    String  @default("IT")
+  phone      String?
+  isDefault  Boolean @default(false)
 
   createdAt DateTime @default(now())
 }
 
 model Order {
-  id          String      @id @default(cuid())
-  orderNumber String      @unique
+  id          String @id @default(cuid())
+  orderNumber String @unique
 
   user       User?   @relation(fields: [userId], references: [id])
   userId     String?
   guestEmail String?
 
-  status        OrderStatus   @default(PENDING_PAYMENT)
-  paymentMethod PaymentMethod
-  paymentStatus PaymentStatus @default(PENDING)
+  status          OrderStatus   @default(PENDING_PAYMENT)
+  paymentMethod   PaymentMethod
+  paymentStatus   PaymentStatus @default(PENDING)
   /// Sessione di pagamento Stripe, per poter verificare l'incasso anche senza webhook
   /// (es. al ritorno del cliente sulla pagina dell'ordine): vedi lib/order-payment.ts.
   stripeSessionId String?
@@ -418,11 +418,11 @@ model Order {
   // Tutti gli importi sono SEMPRE IVA inclusa. invoiceVatCents è la quota IVA già compresa
   // nel totale (informativa, per la fattura); totalCents = subtotale - sconto + spedizione.
   subtotalCents   Int
-  discountCents   Int @default(0)
+  discountCents   Int     @default(0)
   couponCode      String? // codice sconto applicato, se presente (vedi DiscountCode)
   shippingCents   Int
-  importFeeCents  Int      @default(0)
-  invoiceVatCents Int @default(0)
+  importFeeCents  Int     @default(0)
+  invoiceVatCents Int     @default(0)
   totalCents      Int
 
   // Spedizione / fatturazione
@@ -450,30 +450,30 @@ model Order {
   // CREATE); fino alla conferma si può ancora cancellarla (DELETE) e rigenerarla.
   /// Riferimento numerico assegnato da noi al momento del CREATE: insieme a
   /// senderCustomerCode e brtAlphanumericRef identifica la spedizione per CONFIRM/DELETE.
-  brtNumericRef        Int?      @unique
+  brtNumericRef           Int?      @unique
   /// Riferimento alfanumerico assegnato da noi (il numero ordine): stessa funzione di
   /// brtNumericRef, lato BRT i due viaggiano sempre assieme.
-  brtAlphanumericRef   String?
+  brtAlphanumericRef      String?
   /// Barcode BRT stampato sull'etichetta (createResponse.labels[].parcelID).
-  brtParcelId          String?
+  brtParcelId             String?
   /// Etichetta in PDF restituita da BRT, pronta per la stampa/ristampa (nessuna nuova
   /// chiamata CREATE finché non viene cancellata e rigenerata).
-  brtLabelPdf          Bytes?
+  brtLabelPdf             Bytes?
   /// Quando è stata creata la spedizione lato BRT: serve a sapere da quando è permesso
   /// confermarla (5 minuti dopo) e, finché non confermata, cancellarla.
-  brtCreatedAt         DateTime?
+  brtCreatedAt            DateTime?
   /// Quando la spedizione è stata confermata (resa visibile alla filiale). Null = non ancora
   /// confermata: la spedizione può ancora essere cancellata e rigenerata.
-  brtConfirmedAt       DateTime?
+  brtConfirmedAt          DateTime?
   /// Peso (kg) dichiarato a BRT al momento della creazione: usato nel foglio di fine
   /// giornata, così riflette quanto comunicato a BRT anche se i pesi prodotto cambiano dopo.
-  brtWeightKg          Float?
+  brtWeightKg             Float?
   /// Intervallo di numeri di collo assegnato da BRT (createResponse.parcelNumberFrom/To):
   /// colonna "Segnacolli Dal/Al" nel borderò di fine giornata.
-  brtParcelNumberFrom  String?
-  brtParcelNumberTo    String?
+  brtParcelNumberFrom     String?
+  brtParcelNumberTo       String?
   /// Tipo servizio restituito da BRT (es. "C"): colonna "Tipo Servizio" nel borderò.
-  brtServiceTypeCode   String?
+  brtServiceTypeCode      String?
   /// Codice tariffa usato in questa spedizione (quello home o quello PUDO): colonna
   /// "Cod.Tar." nel borderò.
   brtPricingConditionCode String?
@@ -540,17 +540,17 @@ model OrderItem {
   productId String?
 
   // Snapshot al momento dell'ordine: non deve cambiare se il prodotto cambia dopo
-  nameSnapshot        String
-  unitPriceCentsSnapshot Int
+  nameSnapshot              String
+  unitPriceCentsSnapshot    Int
   supplierCostCentsSnapshot Int?
-  packagingSnapshot   PackagingCondition? // confezione scelta, solo per i booster box JP
+  packagingSnapshot         PackagingCondition? // confezione scelta, solo per i booster box JP
   // Variante scelta (es. "Busta singola"), null = prodotto principale. Il nome resta
   // nello storico anche se la variante viene poi modificata o eliminata.
-  variant             ProductVariant? @relation(fields: [variantId], references: [id], onDelete: SetNull)
-  variantId           String?
-  variantNameSnapshot String?
-  quantity            Int
-  lineTotalCents      Int
+  variant                   ProductVariant?     @relation(fields: [variantId], references: [id], onDelete: SetNull)
+  variantId                 String?
+  variantNameSnapshot       String?
+  quantity                  Int
+  lineTotalCents            Int
 
   @@index([orderId])
 }
@@ -570,16 +570,16 @@ model OrderStatusHistory {
 // Codice sconto (es. "FMFCARDS" per il 5% sul primo ordine). Applicabile a tutto il
 // carrello come percentuale sul subtotale. Gestito dall'area admin (/admin/sconti).
 model DiscountCode {
-  id            String    @id @default(cuid())
-  code          String    @unique // sempre maiuscolo, confrontato case-insensitive
-  percentOffBps Int // 500 = 5,00% di sconto sul subtotale
-  active        Boolean   @default(true)
-  maxUses       Int? // null = nessun limite di utilizzi totali (su tutti i clienti insieme)
+  id             String    @id @default(cuid())
+  code           String    @unique // sempre maiuscolo, confrontato case-insensitive
+  percentOffBps  Int // 500 = 5,00% di sconto sul subtotale
+  active         Boolean   @default(true)
+  maxUses        Int? // null = nessun limite di utilizzi totali (su tutti i clienti insieme)
   maxUsesPerUser Int? // null = nessun limite per singolo cliente (per account o email ospite)
-  usedCount     Int       @default(0)
-  expiresAt     DateTime? // null = nessuna scadenza
-  createdAt     DateTime  @default(now())
-  createdBy     String?
+  usedCount      Int       @default(0)
+  expiresAt      DateTime? // null = nessuna scadenza
+  createdAt      DateTime  @default(now())
+  createdBy      String?
 }
 
 /// Foto prodotto caricata dall'admin, conservata nello stesso database dei prodotti.
@@ -711,18 +711,18 @@ model MarketingEngineState {
 /// pannello. Dal modulo serve la doppia conferma: l'iscrizione vale solo dopo il clic sul
 /// link ricevuto via email (status CONFIRMED); gli importati sono confermati dall'admin.
 model NewsletterSubscriber {
-  id                String           @id @default(cuid())
-  email             String           @unique
-  status            NewsletterStatus @default(PENDING)
-  interests         String[] // giochi scelti nel modulo: pokemon, onepiece, yugioh, dragonball
-  confirmToken      String           @unique
-  confirmSentAt     DateTime?
-  confirmedAt       DateTime?
-  unsubscribedAt    DateTime?
-  firstName         String?
-  source            String           @default("newsletter") // newsletter | import
-  createdAt         DateTime         @default(now())
-  updatedAt         DateTime         @updatedAt
+  id             String           @id @default(cuid())
+  email          String           @unique
+  status         NewsletterStatus @default(PENDING)
+  interests      String[] // giochi scelti nel modulo: pokemon, onepiece, yugioh, dragonball
+  confirmToken   String           @unique
+  confirmSentAt  DateTime?
+  confirmedAt    DateTime?
+  unsubscribedAt DateTime?
+  firstName      String?
+  source         String           @default("newsletter") // newsletter | import
+  createdAt      DateTime         @default(now())
+  updatedAt      DateTime         @updatedAt
 }
 
 enum NewsletterStatus {
@@ -730,7 +730,6 @@ enum NewsletterStatus {
   CONFIRMED
   UNSUBSCRIBED
 }
-
 
 // Conteggio tentativi per finestra temporale: protegge login, registrazione e recupero
 // password dai tentativi automatici ripetuti (brute force). Sta nel database così il
@@ -747,13 +746,325 @@ model RateLimit {
 /// esaurito e riceve un avviso quando le scorte tornano sopra zero. notifiedAt segna
 /// l'avviso già inviato (riga mantenuta per non riavvisare).
 model StockAlert {
-  id         String   @id @default(cuid())
-  product    Product  @relation(fields: [productId], references: [id], onDelete: Cascade)
+  id         String    @id @default(cuid())
+  product    Product   @relation(fields: [productId], references: [id], onDelete: Cascade)
   productId  String
   email      String
-  createdAt  DateTime @default(now())
+  createdAt  DateTime  @default(now())
   notifiedAt DateTime?
 
   @@unique([productId, email])
   @@index([productId])
+}
+
+// ═══════════════════════════════════════════════════════════════════════════
+// MAGAZZINO CONDIVISO (gestionale QR / LIVE) — tabelle additive, prefisso "Inv".
+// Unico registro delle scorte: tutte le variazioni passano da src/lib/inventory/service.ts.
+// Quantità sempre intere, importi in centesimi interi, timestamp in UTC.
+// ═══════════════════════════════════════════════════════════════════════════
+
+enum InvSkuKind {
+  BOX // confezione sigillata contenitore (es. box da 36 buste)
+  PACK // bustina / unità vendibile sciolta
+  SINGLE // singola carta (gradata o raw)
+  OTHER
+}
+
+enum InvMovementType {
+  RECEIVE // carico da fornitore
+  OPEN_OUT // scorporo: box consumato
+  OPEN_IN // scorporo: unità generate
+  RESERVE
+  RELEASE
+  FULFILL // uscita fisica per ordine
+  SELL_DIRECT // vendita diretta (banco)
+  TRANSFER_OUT
+  TRANSFER_IN
+  ADJUST // rettifica / conteggio
+  RETURN
+  BLOCK
+  UNBLOCK
+}
+
+enum InvReservationStatus {
+  OPEN
+  FULFILLED
+  RELEASED
+}
+
+model InvLocation {
+  id        String   @id @default(cuid())
+  code      String   @unique
+  name      String
+  active    Boolean  @default(true)
+  createdAt DateTime @default(now())
+
+  stocks InvStock[]
+}
+
+/// Variante intercambiabile (SKU interno). Il QR (qrToken, opaco) è stabile e riutilizzabile.
+model InvSku {
+  id              String     @id @default(cuid())
+  code            String     @unique // es. PKM-AL-IT-BST
+  name            String
+  kind            InvSkuKind
+  game            String // POKEMON, ONE_PIECE, ... (testo libero: nessun vincolo rigido)
+  setName         String?
+  language        String?
+  format          String? // BOX36, BST, ...
+  edition         String?
+  condition       String?
+  /// Identificatore opaco nel QR (/q/<qrToken>): nessun dato nel link.
+  qrToken         String     @unique
+  /// Collegamento opzionale a un prodotto del sito (nessun secondo catalogo).
+  productId       String?
+  /// Se true il saldo "pubblicabile" viene scritto su Product.stockQty (default false: lettura/simulazione).
+  syncToSite      Boolean    @default(false)
+  /// Soglia di sicurezza sottratta alla disponibilità pubblicata.
+  safetyThreshold Int        @default(0)
+  lowStockAt      Int        @default(0)
+  active          Boolean    @default(true)
+  // Carta singola gradata/raw
+  gradingCompany  String?
+  certNumber      String? // testo: conserva gli zeri iniziali
+  grade           String?
+  cardNumber      String?
+  createdAt       DateTime   @default(now())
+  updatedAt       DateTime   @updatedAt
+
+  balance      InvBalance?
+  stocks       InvStock[]
+  lots         InvLot[]
+  movements    InvMovement[]
+  reservations InvReservation[]
+  listings     InvChannelListing[]
+  parentOf     InvComposition[]    @relation("CompParent")
+  childOf      InvComposition[]    @relation("CompChild")
+
+  @@unique([gradingCompany, certNumber])
+  @@index([kind])
+}
+
+/// Saldo aggregato per SKU: riga bloccata (FOR UPDATE) da ogni comando.
+model InvBalance {
+  skuId     String   @id
+  sku       InvSku   @relation(fields: [skuId], references: [id])
+  onHand    Int      @default(0) // fisico (comprende riservato e bloccato)
+  reserved  Int      @default(0)
+  blocked   Int      @default(0)
+  version   Int      @default(0)
+  updatedAt DateTime @updatedAt
+}
+
+/// Fisico per ubicazione (la somma per SKU coincide con InvBalance.onHand).
+model InvStock {
+  id         String      @id @default(cuid())
+  skuId      String
+  sku        InvSku      @relation(fields: [skuId], references: [id])
+  locationId String
+  location   InvLocation @relation(fields: [locationId], references: [id])
+  qty        Int         @default(0)
+
+  @@unique([skuId, locationId])
+}
+
+/// Composizione versionata box → unità (es. 36 bustine per box).
+model InvComposition {
+  id             String   @id @default(cuid())
+  parentSkuId    String
+  parent         InvSku   @relation("CompParent", fields: [parentSkuId], references: [id])
+  childSkuId     String
+  child          InvSku   @relation("CompChild", fields: [childSkuId], references: [id])
+  unitsPerParent Int
+  version        Int      @default(1)
+  active         Boolean  @default(true)
+  createdAt      DateTime @default(now())
+
+  @@unique([parentSkuId, version])
+}
+
+model InvSupplier {
+  id        String       @id @default(cuid())
+  name      String       @unique
+  createdAt DateTime     @default(now())
+  receipts  InvReceipt[]
+}
+
+/// Documento di carico: ricezioni anche parziali, una riga non si carica due volte.
+model InvReceipt {
+  id         String           @id @default(cuid())
+  supplierId String?
+  supplier   InvSupplier?     @relation(fields: [supplierId], references: [id])
+  reference  String? // numero documento
+  note       String?
+  createdBy  String
+  createdAt  DateTime         @default(now())
+  lines      InvReceiptLine[]
+}
+
+model InvReceiptLine {
+  id            String     @id @default(cuid())
+  receiptId     String
+  receipt       InvReceipt @relation(fields: [receiptId], references: [id])
+  lineNo        Int
+  skuId         String
+  qty           Int
+  unitCostCents Int? // costo effettivo unitario (sconti e spese già ripartiti dal chiamante)
+  lotCode       String?
+
+  @@unique([receiptId, lineNo])
+}
+
+/// Lotto con costo storico. Il costo consumato è cumulativo e ripartito in modo deterministico
+/// (floor(T·n/Q)), così le quote sommano esattamente il totale.
+model InvLot {
+  id             String   @id @default(cuid())
+  skuId          String
+  sku            InvSku   @relation(fields: [skuId], references: [id])
+  code           String?
+  receivedQty    Int
+  consumedQty    Int      @default(0)
+  /// Costo totale del lotto in centesimi; null = ignoto ("da completare").
+  totalCostCents Int?
+  parentLotId    String? // lotto box d'origine per le unità scorporate
+  parentLot      InvLot?  @relation("LotParent", fields: [parentLotId], references: [id])
+  children       InvLot[] @relation("LotParent")
+  /// true se il lotto d'origine è stato attribuito per FIFO e non verificato.
+  originFifo     Boolean  @default(false)
+  createdAt      DateTime @default(now())
+
+  @@index([skuId, createdAt])
+}
+
+/// Registro movimenti append-only: le rettifiche si fanno con storni, mai riscrivendo.
+model InvMovement {
+  id             String          @id @default(cuid())
+  seq            Int             @default(autoincrement())
+  type           InvMovementType
+  skuId          String
+  sku            InvSku          @relation(fields: [skuId], references: [id])
+  lotId          String?
+  locationId     String?
+  channel        String?
+  actor          String // email operatore o "system"
+  reason         String?
+  deltaOnHand    Int             @default(0)
+  deltaReserved  Int             @default(0)
+  deltaBlocked   Int             @default(0)
+  onHandAfter    Int
+  reservedAfter  Int
+  blockedAfter   Int
+  /// Costo storico attribuito (centesimi), null = ignoto. Positivo per ingressi/uscite: è il valore mosso.
+  costCents      Int?
+  /// Quantità assoluta mossa (serve ai trasferimenti, che non cambiano i totali).
+  quantity       Int             @default(0)
+  /// Ricavo registrato per le vendite dirette (centesimi, IVA inclusa).
+  revenueCents   Int?
+  orderRef       String?
+  lineRef        String?
+  reservationId  String?
+  groupId        String? // collega i due lati di scorporo/trasferimento
+  reversesId     String? // storno di un movimento precedente
+  idempotencyKey String?
+  createdAt      DateTime        @default(now())
+
+  @@index([skuId, createdAt])
+  @@index([orderRef])
+  @@index([groupId])
+  @@index([seq])
+}
+
+/// Chiave di idempotenza: un comando ripetuto restituisce lo stesso esito e non muove nulla.
+model InvCommand {
+  key       String   @id
+  type      String
+  result    Json?
+  createdAt DateTime @default(now())
+}
+
+model InvReservation {
+  id           String               @id @default(cuid())
+  skuId        String
+  sku          InvSku               @relation(fields: [skuId], references: [id])
+  channel      String // SITE | TIKTOK | DIRECT | OPENING | MANUAL
+  orderRef     String
+  lineRef      String               @default("")
+  qty          Int
+  qtyFulfilled Int                  @default(0)
+  qtyReleased  Int                  @default(0)
+  status       InvReservationStatus @default(OPEN)
+  note         String?
+  createdAt    DateTime             @default(now())
+  updatedAt    DateTime             @updatedAt
+
+  @@unique([channel, orderRef, lineRef])
+  @@index([skuId, status])
+}
+
+/// Ordine esterno non coperto: registrato come eccezione, senza inventare pezzi.
+model InvException {
+  id         String    @id @default(cuid())
+  channel    String
+  orderRef   String
+  lineRef    String    @default("")
+  skuId      String?
+  qty        Int
+  reason     String
+  status     String    @default("OPEN") // OPEN | RESOLVED
+  createdAt  DateTime  @default(now())
+  resolvedAt DateTime?
+
+  @@unique([channel, orderRef, lineRef, reason])
+}
+
+/// Inserzione di un canale collegata a una SKU (simulatore o reale).
+model InvChannelListing {
+  id              String    @id @default(cuid())
+  channel         String // SITE | TIKTOK
+  skuId           String
+  sku             InvSku    @relation(fields: [skuId], references: [id])
+  externalId      String // ID esterno SEMPRE stringa
+  multiplier      Int       @default(1) // unità SKU consumate per unità venduta (set da 3 → 3)
+  /// SHARED = disponibilità condivisa; QUOTA = quota fissa per canale.
+  mode            String    @default("SHARED")
+  quota           Int?
+  simulated       Boolean   @default(true)
+  lastPushedQty   Int?
+  lastObservedQty Int?
+  lastVerifiedAt  DateTime?
+  syncStatus      String    @default("PENDING") // PENDING | ALIGNED | ERROR | CHECK
+  lastError       String?
+  createdAt       DateTime  @default(now())
+
+  @@unique([channel, externalId])
+  @@index([skuId])
+}
+
+/// Coda persistente degli aggiornamenti da spedire ai canali (transactional outbox).
+model InvOutbox {
+  id            String    @id @default(cuid())
+  listingId     String
+  status        String    @default("PENDING") // PENDING | DONE | ERROR
+  attempts      Int       @default(0)
+  nextAttemptAt DateTime  @default(now())
+  lastError     String?
+  createdAt     DateTime  @default(now())
+  doneAt        DateTime?
+
+  @@index([status, nextAttemptAt])
+}
+
+/// Eventi ricevuti dai canali (webhook): deduplicati per id evento, elaborati dopo il salvataggio.
+model InvChannelEvent {
+  id          String    @id @default(cuid())
+  channel     String
+  eventId     String
+  type        String
+  payload     Json
+  status      String    @default("RECEIVED") // RECEIVED | PROCESSED | FAILED
+  error       String?
+  receivedAt  DateTime  @default(now())
+  processedAt DateTime?
+
+  @@unique([channel, eventId])
 }
