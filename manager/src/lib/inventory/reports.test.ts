@@ -5,7 +5,7 @@ const enabled = !!url && /_test(\?|$)/.test(url);
 if (enabled) process.env.DATABASE_URL = url;
 let svc: typeof import("@/lib/inventory/service"), ch: typeof import("@/lib/inventory/channels"), rep: typeof import("@/lib/inventory/reports"), money: typeof import("@/lib/inventory/money"), db: (typeof import("@/lib/prisma"))["prisma"];
 
-const TABLES = ["InvCounter", "SaleLine", "LiveSession", "SkuAlias", "InvOutbox", "InvChannelEvent", "InvChannelListing", "InvException", "InvReservation", "InvMovement", "InvCommand", "InvLot", "InvReceiptLine", "InvReceipt", "InvSupplier", "InvStock", "InvBalance", "InvComposition", "InvSku", "InvLocation"];
+const TABLES = ["ManagerSetting", "InvCounter", "SaleLine", "LiveSession", "SkuAlias", "InvOutbox", "InvChannelEvent", "InvChannelListing", "InvException", "InvReservation", "InvMovement", "InvCommand", "InvLot", "InvReceiptLine", "InvReceipt", "InvSupplier", "InvStock", "InvBalance", "InvComposition", "InvSku", "InvLocation"];
 
 describe.skipIf(!enabled)("report, margini, aste da associare", () => {
   beforeAll(async () => { svc = await import("@/lib/inventory/service"); ch = await import("@/lib/inventory/channels"); rep = await import("@/lib/inventory/reports"); money = await import("@/lib/inventory/money"); db = (await import("@/lib/prisma")).prisma; });
