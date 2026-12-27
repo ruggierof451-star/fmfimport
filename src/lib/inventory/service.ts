@@ -1,7 +1,7 @@
 import { Prisma } from "@/generated/prisma";
 import type { InvMovementType } from "@/generated/prisma";
 import { prisma } from "@/lib/prisma";
-import { lotShareCost, lotRemainingCost } from "@/lib/inventory/money";
+import { lotShareCost } from "@/lib/inventory/money";
 
 /**
  * ═══ Servizio di magazzino: UNICO componente autorizzato a registrare movimenti ═══
@@ -152,7 +152,7 @@ async function takeFromLocations(tx: Tx, skuId: string, qty: number, preferred?:
   }
   // distribuisce su più ubicazioni
   let left = qty;
-  let first = stocks[0]?.locationId ?? "";
+  const first = stocks[0]?.locationId ?? "";
   for (const s of stocks) {
     if (left === 0) break;
     const take = Math.min(left, s.qty);
@@ -258,6 +258,8 @@ export interface ReceiveLine {
   qty: number;
   /** Costo effettivo unitario (sconti e spese già ripartiti). Null = da completare. */
   unitCostCents: number | null;
+  /** Costo totale esatto della riga (ha la precedenza su unitCostCents·qty: evita arrotondamenti con spese ripartite). */
+  totalCostCents?: number | null;
   lotCode?: string;
 }
 
@@ -274,8 +276,8 @@ export function receiveGoods(p: { key: string; actor: string; supplierName?: str
     let n = 0;
     for (const l of p.lines) {
       n += 1;
-      await tx.invReceiptLine.create({ data: { receiptId: receipt.id, lineNo: n, skuId: l.skuId, qty: l.qty, unitCostCents: l.unitCostCents, lotCode: l.lotCode } });
-      const total = l.unitCostCents == null ? null : l.unitCostCents * l.qty;
+      await tx.invReceiptLine.create({ data: { receiptId: receipt.id, lineNo: n, skuId: l.skuId, qty: l.qty, unitCostCents: l.totalCostCents != null ? Math.round(l.totalCostCents / l.qty) : l.unitCostCents, lotCode: l.lotCode } });
+      const total = l.totalCostCents !== undefined ? l.totalCostCents : l.unitCostCents == null ? null : l.unitCostCents * l.qty;
       const lot = await tx.invLot.create({ data: { skuId: l.skuId, code: l.lotCode ?? `${receipt.id.slice(-6)}-${n}`, receivedQty: l.qty, totalCostCents: total } });
       await addLocationQty(tx, l.skuId, location.id, l.qty);
       await move(tx, balances, touched, { type: "RECEIVE", skuId: l.skuId, actor: p.actor, dOnHand: l.qty, quantity: l.qty, locationId: location.id, lotId: lot.id, costCents: total, groupId, reason: p.reference ? `Documento ${p.reference}` : "Carico", key: p.key });

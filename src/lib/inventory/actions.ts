@@ -58,7 +58,7 @@ export async function receiveAction(input: {
           const base = discounted[i];
           // il costo di riga è un totale esatto: unitario = (qty·base + spese) / qty, con residuo sull'ultimo pezzo gestito dal lotto
           const total = base == null ? null : base * l.qty + extra[i];
-          return { skuId: l.skuId, qty: l.qty, unitCostCents: total == null ? null : total / l.qty };
+          return { skuId: l.skuId, qty: l.qty, unitCostCents: null, totalCostCents: total };
         }),
       });
     },

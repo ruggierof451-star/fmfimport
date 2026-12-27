@@ -1,0 +1,174 @@
+"use client";
+
+import { useRef, useState, useTransition } from "react";
+import { useOnline } from "@/components/inv/inv-chrome";
+import * as A from "@/lib/inventory/actions";
+import type { SkuSummary } from "@/lib/inventory/queries";
+import { parseEurToCents } from "@/lib/inventory/money";
+
+type Mode = "carica" | "scorpora" | "ordine" | "uscita" | "diretta" | "trasferisci" | "reso" | "rettifica";
+
+const uid = () => crypto.randomUUID();
+
+/** Pannello azioni su una scheda: una scansione individua il prodotto, una conferma esplicita registra il movimento una sola volta (chiave di idempotenza stabile fra i tentativi). */
+export function SkuActions({ initial, locations, onChanged }: { initial: SkuSummary; locations: { id: string; code: string; name: string }[]; onChanged?: (s: SkuSummary) => void }) {
+  const [sku, setSku] = useState(initial);
+  const [mode, setMode] = useState<Mode | null>(null);
+  const [qty, setQty] = useState("1");
+  const [text, setText] = useState("");
+  const [text2, setText2] = useState("");
+  const [channel, setChannel] = useState("TIKTOK");
+  const [resId, setResId] = useState("");
+  const [toLoc, setToLoc] = useState("");
+  const [disp, setDisp] = useState<"RESTOCK" | "QUARANTINE" | "DISCARD">("QUARANTINE");
+  const [msg, setMsg] = useState<{ ok: boolean; text: string } | null>(null);
+  const [pending, start] = useTransition();
+  const online = useOnline();
+  const key = useRef(uid());
+  const typed = useRef(false);
+  const n = parseInt(qty || "0", 10) || 0;
+
+  function pick(m: Mode) {
+    setMode(m === mode ? null : m);
+    typed.current = false;
+    setQty("1");
+    setMsg(null);
+    key.current = uid();
+    if (m === "uscita" && sku.openReservations[0]) setResId(sku.openReservations[0].id);
+    if (m === "trasferisci" && locations.length) setToLoc(locations.find((l) => l.id !== sku.locations[0]?.id)?.id ?? "");
+  }
+  const key1 = (d: number) => {
+    const fresh = !typed.current; // il valore predefinito 1 non conta: "+12" come prima scelta imposta 12
+    typed.current = true;
+    setQty((q) => String(Math.max(1, (fresh ? 0 : parseInt(q || "0", 10) || 0) + d)));
+  };
+  const tap = (d: string) => {
+    const fresh = !typed.current;
+    typed.current = d !== "⌫" || !fresh;
+    setQty((q) => (d === "⌫" ? q.slice(0, -1) || "0" : fresh || q === "0" ? d : (q + d).slice(0, 5)));
+  };
+
+  // anteprima prima/dopo (solo effetti sul saldo del prodotto scansionato)
+  const after = (() => {
+    const b = { ...sku };
+    switch (mode) {
+      case "carica": b.onHand += n; break;
+      case "scorpora": b.onHand -= n; break;
+      case "ordine": b.reserved += n; break;
+      case "uscita": b.onHand -= n; b.reserved -= n; break;
+      case "diretta": b.onHand -= n; break;
+      case "reso": b.onHand += n; if (disp === "QUARANTINE") b.blocked += n; if (disp === "DISCARD") b.onHand -= n; break;
+      case "rettifica": b.onHand += parseInt(text2 || "0", 10) || 0; break;
+    }
+    return { ...b, available: b.onHand - b.reserved - b.blocked };
+  })();
+
+  function confirm() {
+    const k = key.current;
+    start(async () => {
+      let r: A.ActionResult<unknown>;
+      switch (mode) {
+        case "carica": r = await A.receiveAction({ key: k, reference: "Carico rapido", lines: [{ skuId: sku.id, qty: n, unitCostCents: parseEurToCents(text) }] }); break;
+        case "scorpora": { const h = await A.holdForOpeningAction({ key: `${k}-h`, boxSkuId: sku.id, qty: n }); if (!h.ok) { r = h; break; }
+          const hid = (h.data as { reservationId?: string } | undefined)?.reservationId;
+          r = await A.openBoxAction({ key: k, boxSkuId: sku.id, qty: n, holdReservationId: hid }); break; }
+        case "ordine": r = await A.reserveAction({ key: k, skuId: sku.id, qty: n, channel, orderRef: text.trim() || `banco-${k.slice(0, 6)}` }); break;
+        case "uscita": r = await A.fulfillAction({ key: k, reservationId: resId, qty: n }); break;
+        case "diretta": { const c = parseEurToCents(text); if (c == null) { r = { ok: false, error: "Inserisci il prezzo incassato." }; break; } r = await A.sellDirectAction({ key: k, skuId: sku.id, qty: n, revenueCents: c }); break; }
+        case "trasferisci": r = await A.transferAction({ key: k, skuId: sku.id, qty: n, fromLocationId: sku.locations[0]?.id ?? "", toLocationId: toLoc }); break;
+        case "reso": r = await A.returnAction({ key: k, skuId: sku.id, qty: n, disposition: disp, reason: text }); break;
+        case "rettifica": r = await A.adjustAction({ key: k, skuId: sku.id, delta: parseInt(text2 || "0", 10), reason: text }); break;
+        default: return;
+      }
+      if (r.ok) {
+        const fresh = await A.refreshSkuAction(sku.id);
+        if (fresh.ok && fresh.data) { setSku(fresh.data); onChanged?.(fresh.data); }
+        setMsg({ ok: true, text: r.message ?? "Fatto." });
+        setMode(null); setQty("1"); setText(""); setText2(""); key.current = uid();
+      } else setMsg({ ok: false, text: r.error });
+    });
+  }
+
+  const isBox = sku.kind === "BOX";
+  const needsQty = mode && mode !== "rettifica";
+  const valid = !!mode && online && !pending && (mode === "rettifica" ? (parseInt(text2 || "0", 10) || 0) !== 0 && text.trim() !== "" : n > 0) && (mode !== "uscita" || !!resId) && (mode !== "trasferisci" || !!toLoc);
+
+  return (
+    <div className="admin-card">
+      <div style={{ display: "flex", justifyContent: "space-between", gap: 8, alignItems: "start" }}>
+        <div>
+          <div style={{ fontWeight: 700, fontSize: 18 }}>{sku.name}</div>
+          <div className="muted" style={{ fontSize: 13 }}>{sku.code}{sku.language ? ` · ${sku.language}` : ""}{sku.format ? ` · ${sku.format}` : ""}</div>
+        </div>
+        <span className="inv-pill">{sku.kind === "BOX" ? "Box" : sku.kind === "PACK" ? "Bustina" : sku.kind === "SINGLE" ? "Carta" : "Altro"}</span>
+      </div>
+      <div className="inv-balance" style={{ marginTop: 12 }}>
+        <div><b>{sku.onHand}</b><span>Fisico</span></div>
+        <div><b>{sku.reserved}</b><span>Riservato</span></div>
+        <div><b>{sku.blocked}</b><span>Bloccato</span></div>
+        <div className="av"><b>{sku.available}</b><span>Vendibile</span></div>
+      </div>
+      <div style={{ fontSize: 13, margin: "10px 0" }}>
+        {sku.locations.length ? sku.locations.map((l) => <span key={l.id} className="inv-pill" style={{ marginRight: 6 }}>{l.name}: {l.qty}</span>) : <span className="muted">Nessuna ubicazione con pezzi</span>}
+      </div>
+      {sku.openReservations.length > 0 && (
+        <div style={{ fontSize: 13, marginBottom: 6 }}>
+          Prenotazioni aperte: {sku.openReservations.map((r) => <span key={r.id} className="inv-pill warn" style={{ marginRight: 6 }}>{r.channel} {r.orderRef} ×{r.open}</span>)}
+        </div>
+      )}
+
+      <div className="inv-actions">
+        <button className={mode === "carica" ? "on" : ""} onClick={() => pick("carica")}>Carica</button>
+        {isBox && <button className={mode === "scorpora" ? "on" : ""} onClick={() => pick("scorpora")}>Scorpora</button>}
+        <button className={mode === "ordine" ? "on" : ""} onClick={() => pick("ordine")}>Prepara ordine</button>
+        <button className={mode === "uscita" ? "on" : ""} onClick={() => pick("uscita")} disabled={!sku.openReservations.length}>Conferma uscita</button>
+        <button className={mode === "diretta" ? "on" : ""} onClick={() => pick("diretta")}>Vendita diretta</button>
+        <button className={mode === "trasferisci" ? "on" : ""} onClick={() => pick("trasferisci")}>Trasferisci</button>
+        <button className={mode === "reso" ? "on" : ""} onClick={() => pick("reso")}>Reso</button>
+        <button className={mode === "rettifica" ? "on" : ""} onClick={() => pick("rettifica")}>Rettifica</button>
+      </div>
+
+      {mode && (
+        <div>
+          {needsQty && (
+            <>
+              <div className="inv-qty">{qty}</div>
+              <div style={{ display: "flex", gap: 6, marginBottom: 8 }}>
+                {[1, 3, 6, 12].map((d) => <button key={d} className="btn btn-line btn-sm" onClick={() => key1(d === 1 ? 1 : d)}>+{d}</button>)}
+                <button className="btn btn-line btn-sm" onClick={() => setQty("1")}>Reset</button>
+              </div>
+              <div className="inv-keys">
+                {["1","2","3","4","5","6","7","8","9","⌫","0"].map((d) => <button key={d} onClick={() => tap(d)}>{d}</button>)}
+              </div>
+            </>
+          )}
+          {mode === "carica" && <label className="inv-field">Costo unitario € (facoltativo: vuoto = “da completare”)<input inputMode="decimal" value={text} onChange={(e) => setText(e.target.value)} placeholder="es. 380,00" /></label>}
+          {mode === "ordine" && (<>
+            <label className="inv-field">Canale<select value={channel} onChange={(e) => setChannel(e.target.value)}><option value="TIKTOK">TikTok Shop</option><option value="SITE">Sito</option><option value="MANUAL">Manuale</option></select></label>
+            <label className="inv-field">Riferimento ordine<input value={text} onChange={(e) => setText(e.target.value)} placeholder="es. numero ordine" /></label>
+          </>)}
+          {mode === "uscita" && <label className="inv-field">Prenotazione<select value={resId} onChange={(e) => setResId(e.target.value)}>{sku.openReservations.map((r) => <option key={r.id} value={r.id}>{r.channel} {r.orderRef} · da evadere {r.open}</option>)}</select></label>}
+          {mode === "diretta" && <label className="inv-field">Prezzo incassato totale € (IVA inclusa)<input inputMode="decimal" value={text} onChange={(e) => setText(e.target.value)} /></label>}
+          {mode === "trasferisci" && <label className="inv-field">Verso<select value={toLoc} onChange={(e) => setToLoc(e.target.value)}><option value="">—</option>{locations.filter((l) => l.id !== sku.locations[0]?.id).map((l) => <option key={l.id} value={l.id}>{l.name}</option>)}</select></label>}
+          {mode === "reso" && (<>
+            <label className="inv-field">Esito controllo<select value={disp} onChange={(e) => setDisp(e.target.value as typeof disp)}><option value="QUARANTINE">In quarantena (da controllare)</option><option value="RESTOCK">Rientra vendibile</option><option value="DISCARD">Non rientra (danneggiato)</option></select></label>
+            <label className="inv-field">Nota<input value={text} onChange={(e) => setText(e.target.value)} /></label>
+          </>)}
+          {mode === "rettifica" && (<>
+            <label className="inv-field">Variazione (es. -2 o +3)<input inputMode="numeric" value={text2} onChange={(e) => setText2(e.target.value.replace(/[^0-9+-]/g, ""))} /></label>
+            <label className="inv-field">Motivo (obbligatorio)<input value={text} onChange={(e) => setText(e.target.value)} /></label>
+          </>)}
+
+          {mode !== "trasferisci" && (
+            <p style={{ fontSize: 14, margin: "10px 0" }}>
+              Prima: fisico <b>{sku.onHand}</b> · vendibile <b>{sku.available}</b> → Dopo: fisico <b>{after.onHand}</b> · vendibile <b>{after.available}</b>
+            </p>
+          )}
+          {!online && <div className="inv-msg err">Sei offline: la conferma è bloccata finché non riletto le giacenze.</div>}
+          <button className="inv-big" disabled={!valid} onClick={confirm}>{pending ? "Registro…" : "Conferma"}</button>
+        </div>
+      )}
+      {msg && <div className={`inv-msg ${msg.ok ? "ok" : "err"}`} role="status">{msg.text}</div>}
+    </div>
+  );
+}
