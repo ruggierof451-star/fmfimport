@@ -1,0 +1,97 @@
+import { describe, it, expect, beforeAll, beforeEach, afterAll } from "vitest";
+
+const url = process.env.INV_TEST_DATABASE_URL;
+const enabled = !!url && /_test(\?|$)/.test(url);
+if (enabled) process.env.DATABASE_URL = url;
+let svc: typeof import("@/lib/inventory/service"), rep: typeof import("@/lib/inventory/reports"), db: (typeof import("@/lib/prisma"))["prisma"];
+const TABLES = ["SaleReturn", "InvCounter", "SaleLine", "LiveSession", "SkuAlias", "InvOutbox", "InvChannelEvent", "InvChannelListing", "InvException", "InvReservation", "InvMovement", "InvCommand", "InvLot", "InvReceiptLine", "InvReceipt", "InvSupplier", "InvStock", "InvBalance", "InvComposition", "InvSku", "InvLocation"];
+
+async function seed() {
+  const sku = await svc.createSku({ name: "Busta Astri Lucenti", kind: "PACK", game: "POKEMON" });
+  await svc.receiveGoods({ key: "r1", actor: "t", lines: [{ skuId: sku.id, qty: 10, unitCostCents: 200 }] });
+  return sku;
+}
+const bal = async (id: string) => { const b = await db.invBalance.findUniqueOrThrow({ where: { skuId: id } }); return `${b.onHand}/${b.reserved}/${b.blocked}`; };
+
+describe.skipIf(!enabled)("vendite collegate al numero d'ordine e resi", () => {
+  beforeAll(async () => { svc = await import("@/lib/inventory/service"); rep = await import("@/lib/inventory/reports"); db = (await import("@/lib/prisma")).prisma; });
+  beforeEach(async () => { await db.$executeRawUnsafe(`TRUNCATE ${TABLES.map((t) => `"${t}"`).join(",")} RESTART IDENTITY CASCADE`); });
+  afterAll(async () => { await db?.$disconnect(); });
+
+  it("ordine del sito: la vendita porta il numero d'ordine; reso parziale a distanza di giorni storna ricavo e costo; secondo reso chiude; terzo rifiutato", async () => {
+    const sku = await seed();
+    await svc.reserveOrder({ actor: "site", channel: "SITE", orderRef: "FMF-1042", lines: [{ skuId: sku.id, qty: 2, lineRef: "1", title: "Busta AL", revenueCents: 700 }] });
+    let sale = await db.saleLine.findFirstOrThrow({ where: { orderRef: "FMF-1042" } });
+    expect([sale.channel, sale.status, sale.revenueCents]).toEqual(["SITE", "OPEN", 700]);
+    const res = await db.invReservation.findFirstOrThrow({ where: { orderRef: "FMF-1042" } });
+    await svc.fulfillReservation({ key: "f1", actor: "t", reservationId: res.id });
+    sale = await db.saleLine.findFirstOrThrow({ where: { orderRef: "FMF-1042" } });
+    expect([sale.status, sale.costCents]).toEqual(["FULFILLED", 400]);
+    expect(await bal(sku.id)).toBe("8/0/0");
+    // una settimana dopo: reso di 1 pezzo che rientra
+    await db.saleLine.update({ where: { id: sale.id }, data: { fulfilledAt: new Date(Date.now() - 7 * 86400_000) } });
+    const r1 = await svc.returnSale({ key: "ret1", actor: "t", saleLineId: sale.id, qty: 1, disposition: "RESTOCK", reason: "Cliente ha cambiato idea" });
+    expect(r1.refundCents).toBe(350);
+    expect(await bal(sku.id)).toBe("9/0/0");
+    sale = await db.saleLine.findFirstOrThrow({ where: { id: sale.id } });
+    expect([sale.status, sale.returnedQty, sale.refundCents, sale.returnedCostCents]).toEqual(["PARTIAL_RETURN", 1, 350, 200]);
+    expect(rep.saleMargin({ ...sale, feesCents: 63 } as never).marginCents).toBe(350 - 200 - 63); // ricavo 350, costo 200, commissioni 63
+    // ripetizione dello stesso comando: nessun doppio reso
+    const again = await svc.returnSale({ key: "ret1", actor: "t", saleLineId: sale.id, qty: 1, disposition: "RESTOCK" });
+    expect(again.replayed).toBe(true);
+    expect(await bal(sku.id)).toBe("9/0/0");
+    await svc.returnSale({ key: "ret2", actor: "t", saleLineId: sale.id, qty: 1, disposition: "QUARANTINE" });
+    sale = await db.saleLine.findFirstOrThrow({ where: { id: sale.id } });
+    expect([sale.status, sale.returnedQty, sale.refundCents]).toEqual(["RETURNED", 2, 700]); // quote cumulative: 350+350 = 700 esatto
+    expect(await bal(sku.id)).toBe("10/0/1");
+    await expect(svc.returnSale({ key: "ret3", actor: "t", saleLineId: sale.id, qty: 1, disposition: "RESTOCK" })).rejects.toThrow(/al massimo 0/);
+    // storico: la vendita originale e i due resi restano
+    expect(await db.saleReturn.count({ where: { saleLineId: sale.id } })).toBe(2);
+    expect(await db.invMovement.count({ where: { orderRef: "FMF-1042", type: "RETURN" } })).toBe(2);
+  });
+
+  it("resto di una quota con arrotondamento: 3 pezzi a 10,00 € resi uno alla volta = 10,00 € esatti", async () => {
+    const sku = await seed();
+    await svc.reserveOrder({ actor: "site", channel: "SITE", orderRef: "FMF-1", lines: [{ skuId: sku.id, qty: 3, lineRef: "1", revenueCents: 1000 }] });
+    await svc.fulfillReservation({ key: "f", actor: "t", reservationId: (await db.invReservation.findFirstOrThrow({ where: { orderRef: "FMF-1" } })).id });
+    const id = (await db.saleLine.findFirstOrThrow({ where: { orderRef: "FMF-1" } })).id;
+    for (const k of ["a", "b", "c"]) await svc.returnSale({ key: k, actor: "t", saleLineId: id, qty: 1, disposition: "RESTOCK" });
+    const s = await db.saleLine.findUniqueOrThrow({ where: { id } });
+    expect([s.refundCents, s.returnedCostCents, s.status]).toEqual([1000, 600, "RETURNED"]);
+  });
+
+  it("annullamento prima dell'uscita: riga ANNULLATA, nessun margine; il reso di una riga non uscita è rifiutato", async () => {
+    const sku = await seed();
+    await svc.reserveOrder({ actor: "tt", channel: "TIKTOK", orderRef: "5764300123", lines: [{ skuId: sku.id, qty: 1, lineRef: "1", revenueCents: 700 }] });
+    expect(await bal(sku.id)).toBe("10/1/0");
+    const id = (await db.saleLine.findFirstOrThrow({ where: { orderRef: "5764300123" } })).id;
+    await expect(svc.returnSale({ key: "x", actor: "t", saleLineId: id, qty: 1, disposition: "RESTOCK" })).rejects.toThrow(/non è ancora uscita/);
+    await svc.releaseOrder({ actor: "t", channel: "TIKTOK", orderRef: "5764300123", reason: "Ordine annullato" });
+    expect(await bal(sku.id)).toBe("10/0/0");
+    const sale = await db.saleLine.findUniqueOrThrow({ where: { id } });
+    expect(sale.status).toBe("CANCELLED");
+    expect(rep.summarize([{ ...sale, feesCents: 0 } as never])).toMatchObject({ lines: 0, incomplete: 0, pending: 0 });
+  });
+
+  it("reso scartato: nessun rientro in magazzino, il costo resta come perdita; rimborso oltre l'incasso rifiutato", async () => {
+    const sku = await seed();
+    await svc.reserveOrder({ actor: "site", channel: "SITE", orderRef: "FMF-2", lines: [{ skuId: sku.id, qty: 1, lineRef: "1", revenueCents: 500 }] });
+    await svc.fulfillReservation({ key: "f", actor: "t", reservationId: (await db.invReservation.findFirstOrThrow({ where: { orderRef: "FMF-2" } })).id });
+    const id = (await db.saleLine.findFirstOrThrow({ where: { orderRef: "FMF-2" } })).id;
+    await expect(svc.returnSale({ key: "big", actor: "t", saleLineId: id, qty: 1, disposition: "DISCARD", refundCents: 900 })).rejects.toThrow(/supera/);
+    await svc.returnSale({ key: "d", actor: "t", saleLineId: id, qty: 1, disposition: "DISCARD" });
+    expect(await bal(sku.id)).toBe("9/0/0");
+    const s = await db.saleLine.findUniqueOrThrow({ where: { id } });
+    expect(rep.saleMargin({ ...s, feesCents: 0 } as never).marginCents).toBe(0 - 200); // rimborsato tutto, costo perso
+  });
+
+  it("vendita diretta e ordine manuale ricevono un numero d'ordine progressivo", async () => {
+    const sku = await seed();
+    await svc.sellDirect({ key: "d1", actor: "t", skuId: sku.id, qty: 1, revenueCents: 350 });
+    await svc.sellDirect({ key: "d2", actor: "t", skuId: sku.id, qty: 1, revenueCents: 350 });
+    const m = await svc.reserveStock({ key: "m1", actor: "t", skuId: sku.id, qty: 1, channel: "MANUAL", orderRef: "", local: true });
+    expect((await db.saleLine.findMany({ where: { channel: "DIRECT" }, orderBy: { orderRef: "asc" } })).map((x) => x.orderRef)).toEqual(["DIR-000001", "DIR-000002"]);
+    expect((m as { orderRef: string }).orderRef).toBe("MAN-000001");
+    expect(await db.saleLine.count({ where: { orderRef: "MAN-000001" } })).toBe(1);
+  });
+});

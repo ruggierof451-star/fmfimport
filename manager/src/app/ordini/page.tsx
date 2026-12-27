@@ -1,3 +1,4 @@
+import Link from "next/link";
 import { prisma } from "@/lib/prisma";
 import { LiveStart, LiveEnd, LiveHold, AssociateRow, FulfillButton, ReleaseButton, ResolveButton } from "@/components/inv/live-panel";
 
@@ -24,7 +25,7 @@ export default async function OrdiniPage({ searchParams }: { searchParams: Promi
         </form>
         <table className="admin"><thead><tr><th>Canale</th><th>Ordine</th><th>Prodotto</th><th>Da evadere</th><th>Stato</th><th></th></tr></thead>
           <tbody>{res.map((r) => { const open = r.qty - r.qtyFulfilled - r.qtyReleased; return (
-            <tr key={r.id}><td>{r.channel}</td><td>{r.orderRef}{r.lineRef && ` / ${r.lineRef}`}</td><td>{r.sku.name}</td><td>{open}/{r.qty}</td><td><span className={`inv-pill ${r.status === "OPEN" ? "warn" : r.status === "FULFILLED" ? "ok" : ""}`}>{r.status}</span></td>
+            <tr key={r.id}><td>{r.channel}</td><td><Link href={`/vendite?q=${encodeURIComponent(r.orderRef)}`}>{r.orderRef}</Link>{r.lineRef && ` / ${r.lineRef}`}</td><td>{r.sku.name}</td><td>{open}/{r.qty}</td><td><span className={`inv-pill ${r.status === "OPEN" ? "warn" : r.status === "FULFILLED" ? "ok" : ""}`}>{r.status}</span></td>
               <td style={{ whiteSpace: "nowrap" }}>{open > 0 && <><FulfillButton id={r.id} /> <ReleaseButton id={r.id} /></>}</td></tr>); })}
             {!res.length && <tr><td colSpan={6} className="muted">Nessuna prenotazione.</td></tr>}</tbody></table>
         <p className="muted" style={{ fontSize: 12 }}>I dati cliente non vengono mostrati in questa vista (può finire in diretta).</p>

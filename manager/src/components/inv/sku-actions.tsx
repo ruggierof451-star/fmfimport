@@ -75,7 +75,7 @@ export function SkuActions({ initial, locations, onChanged, role = "ADMIN" }: { 
         case "scorpora": { const h = await A.holdForOpeningAction({ key: `${k}-h`, boxSkuId: sku.id, qty: n }); if (!h.ok) { r = h; break; }
           const hid = (h.data as { reservationId?: string } | undefined)?.reservationId;
           r = await A.openBoxAction({ key: k, boxSkuId: sku.id, qty: n, holdReservationId: hid }); break; }
-        case "ordine": r = await A.reserveAction({ key: k, skuId: sku.id, qty: n, channel, orderRef: f.orderRef.trim() || `banco-${k.slice(0, 6)}` }); break;
+        case "ordine": r = await A.reserveAction({ key: k, skuId: sku.id, qty: n, channel, orderRef: f.orderRef, price: f.price }); break;
         case "uscita": r = await A.fulfillAction({ key: k, reservationId: resId, qty: n }); break;
         case "diretta": { const c = parseEurToCents(f.price); if (c == null) { r = { ok: false, error: "Inserisci il prezzo incassato." }; break; } r = await A.sellDirectAction({ key: k, skuId: sku.id, qty: n, revenueCents: c }); break; }
         case "trasferisci": r = await A.transferAction({ key: k, skuId: sku.id, qty: n, fromLocationId: sku.locations[0]?.id ?? "", toLocationId: toLoc }); break;
@@ -94,7 +94,7 @@ export function SkuActions({ initial, locations, onChanged, role = "ADMIN" }: { 
 
   const isBox = sku.kind === "BOX";
   const needsQty = mode && mode !== "rettifica";
-  const valid = !!mode && online && !pending && (mode === "rettifica" ? (parseInt(f.delta || "0", 10) || 0) !== 0 && f.reason.trim() !== "" : n > 0) && (mode !== "uscita" || !!resId) && (mode !== "trasferisci" || !!toLoc);
+  const valid = !!mode && online && !pending && (mode === "rettifica" ? (parseInt(f.delta || "0", 10) || 0) !== 0 && f.reason.trim() !== "" : n > 0) && (mode !== "uscita" || !!resId) && (mode !== "ordine" || channel === "MANUAL" || f.orderRef.trim() !== "") && (mode !== "trasferisci" || !!toLoc);
 
   return (
     <div className="admin-card">
@@ -148,7 +148,8 @@ export function SkuActions({ initial, locations, onChanged, role = "ADMIN" }: { 
           {mode === "carica" && <label className="inv-field">Costo unitario € (facoltativo: vuoto = “da completare”)<input name="costo" autoComplete="off" inputMode="decimal" value={f.cost} onChange={setField("cost")} placeholder="es. 380,00" /></label>}
           {mode === "ordine" && (<>
             <label className="inv-field">Canale<select value={channel} onChange={(e) => setChannel(e.target.value)}><option value="TIKTOK">TikTok Shop</option><option value="SITE">Sito</option><option value="MANUAL">Manuale</option></select></label>
-            <label className="inv-field">Riferimento ordine<input name="ordine" autoComplete="off" value={f.orderRef} onChange={setField("orderRef")} placeholder="es. numero ordine" /></label>
+            <label className="inv-field">Numero ordine {channel === "MANUAL" ? "(facoltativo: se vuoto ne assegno uno)" : "del sito o di TikTok"}<input name="ordine" autoComplete="off" value={f.orderRef} onChange={setField("orderRef")} placeholder="es. 5764300123" /></label>
+            <label className="inv-field">Prezzo incassato € (facoltativo)<input name="prezzo" autoComplete="off" inputMode="decimal" value={f.price} onChange={setField("price")} placeholder="es. 7,00" /></label>
           </>)}
           {mode === "uscita" && <label className="inv-field">Prenotazione<select value={resId} onChange={(e) => setResId(e.target.value)}>{sku.openReservations.map((r) => <option key={r.id} value={r.id}>{r.channel} {r.orderRef} · da evadere {r.open}</option>)}</select></label>}
           {mode === "diretta" && <label className="inv-field">Prezzo incassato totale € (IVA inclusa)<input name="prezzo" autoComplete="off" inputMode="decimal" value={f.price} onChange={setField("price")} /></label>}

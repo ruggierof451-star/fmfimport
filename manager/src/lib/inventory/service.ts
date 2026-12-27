@@ -384,14 +384,92 @@ export interface ReserveParams {
   /** true = operazione locale (rifiuta se insufficiente); false = ordine esterno già accettato (crea eccezione). */
   local?: boolean;
   note?: string;
+  title?: string;
+  /** Incasso della riga (centesimi), se noto. Mai dedotto dal listino. */
+  revenueCents?: number | null;
 }
 
 /** Riserva quantità per una riga d'ordine: una sola volta per (canale, ordine, riga). */
-export function reserveStock(p: ReserveParams) {
+
+// ───────────────────────── Vendite collegate al numero d'ordine ─────────────────────────
+const INTERNAL_CHANNELS = new Set(["OPENING", "LIVE"]); // riserve interne: non sono vendite
+
+/** Numero d'ordine progressivo per vendite senza canale esterno (DIR-000001, MAN-000001). Atomico dentro la transazione. */
+async function nextOrderNumber(tx: Tx, prefix: string): Promise<string> {
+  const c = await tx.invCounter.upsert({ where: { key: `ORD-${prefix}` }, create: { key: `ORD-${prefix}`, value: 1 }, update: { value: { increment: 1 } } });
+  return `${prefix}-${String(c.value).padStart(6, "0")}`;
+}
+
+/** Ogni prenotazione esterna/manuale ha la sua riga di vendita, agganciata al numero d'ordine. Non sovrascrive mai un dato già noto. */
+async function ensureSaleLine(tx: Tx, p: { channel: string; orderRef: string; lineRef: string; qty: number; skuId: string; title?: string | null; revenueCents?: number | null }) {
+  if (INTERNAL_CHANNELS.has(p.channel)) return;
+  const where = { channel_orderRef_lineRef: { channel: p.channel, orderRef: p.orderRef, lineRef: p.lineRef } };
+  const cur = await tx.saleLine.findUnique({ where });
+  if (!cur) { await tx.saleLine.create({ data: { channel: p.channel, orderRef: p.orderRef, lineRef: p.lineRef, qty: p.qty, skuId: p.skuId, title: p.title ?? undefined, revenueCents: p.revenueCents ?? undefined } }); return; }
+  await tx.saleLine.update({ where: { id: cur.id }, data: { skuId: cur.skuId ?? p.skuId, ...(cur.revenueCents == null && p.revenueCents != null ? { revenueCents: p.revenueCents } : {}), ...(!cur.title && p.title ? { title: p.title } : {}) } });
+}
+
+/** Stato della riga dedotto da prenotazione e resi (unica regola): OPEN · FULFILLED · CANCELLED · PARTIAL_RETURN · RETURNED. */
+async function recalcSale(tx: Tx, channel: string, orderRef: string, lineRef: string) {
+  const sale = await tx.saleLine.findUnique({ where: { channel_orderRef_lineRef: { channel, orderRef, lineRef } } });
+  if (!sale) return;
+  const r = await tx.invReservation.findUnique({ where: { channel_orderRef_lineRef: { channel, orderRef, lineRef } } });
+  const fulfilled = r ? r.qtyFulfilled : sale.fulfilledAt ? sale.qty : 0;
+  let status: string;
+  if (fulfilled === 0) status = r && r.qtyReleased >= r.qty ? "CANCELLED" : "OPEN";
+  else if (sale.returnedQty >= fulfilled) status = "RETURNED";
+  else if (sale.returnedQty > 0) status = "PARTIAL_RETURN";
+  else status = "FULFILLED";
+  if (status !== sale.status) await tx.saleLine.update({ where: { id: sale.id }, data: { status } });
+}
+
+/**
+ * Reso (anche parziale, anche dopo giorni) di una riga venduta: storna ricavo e costo, rimette in magazzino secondo l'esito
+ * (rientra / quarantena / scarto), aggiorna la disponibilità sui canali. La vendita originale resta nello storico.
+ */
+export function returnSale(p: { key: string; actor: string; saleLineId: string; qty: number; disposition: "RESTOCK" | "QUARANTINE" | "DISCARD"; refundCents?: number | null; feesRefundedCents?: number; reason?: string }) {
+  return runCommand(`return-sale:${p.key}`, "RETURN_SALE", async (tx, touched) => {
+    assertQty(p.qty);
+    const s0 = await tx.saleLine.findUnique({ where: { id: p.saleLineId } });
+    if (!s0) throw new InvError("NOT_FOUND", "Vendita inesistente.");
+    if (!s0.skuId) throw new InvError("INVALID", "La riga non è ancora associata a un articolo: associala prima.");
+    const balances = await lockBalances(tx, [s0.skuId]);
+    const s = await tx.saleLine.findUniqueOrThrow({ where: { id: p.saleLineId } });
+    const r = await tx.invReservation.findUnique({ where: { channel_orderRef_lineRef: { channel: s.channel, orderRef: s.orderRef, lineRef: s.lineRef } } });
+    const fulfilled = r ? r.qtyFulfilled : s.fulfilledAt ? s.qty : 0;
+    if (fulfilled === 0) throw new InvError("INVALID", "La merce di questa riga non è ancora uscita: usa «Annulla ordine» invece del reso.");
+    const returnable = fulfilled - s.returnedQty;
+    if (p.qty > returnable) throw new InvError("INVALID", `Si possono rendere al massimo ${returnable} pezzi (venduti ${fulfilled}, già resi ${s.returnedQty}).`);
+    // quote cumulative: la somma dei resi parziali coincide sempre con il totale, senza errori di arrotondamento
+    const share = (total: number) => Math.round((total * (s.returnedQty + p.qty)) / fulfilled) - Math.round((total * s.returnedQty) / fulfilled);
+    const costReturned = s.costCents != null ? share(s.costCents) : null;
+    const refund = p.refundCents ?? (s.revenueCents != null ? share(s.revenueCents) : 0);
+    const feesBack = p.feesRefundedCents ?? 0;
+    if (refund < 0 || feesBack < 0) throw new InvError("INVALID", "Importi non validi.");
+    if (s.revenueCents != null && s.refundCents + refund > s.revenueCents) throw new InvError("INVALID", "Il rimborso supera l'importo incassato per questa riga.");
+    const base = { type: "RETURN" as const, skuId: s.skuId!, actor: p.actor, quantity: p.qty, channel: s.channel, orderRef: s.orderRef, lineRef: s.lineRef, reservationId: r?.id, key: p.key };
+    if (p.disposition === "DISCARD") {
+      await move(tx, balances, touched, { ...base, costCents: costReturned, reason: p.reason ? `Reso scartato: ${p.reason}` : "Reso scartato (non rientra)" });
+    } else {
+      const location = await ensureLocation(tx);
+      const lot = await tx.invLot.create({ data: { skuId: s.skuId!, code: "reso", receivedQty: p.qty, totalCostCents: costReturned } });
+      await addLocationQty(tx, s.skuId!, location.id, p.qty);
+      await move(tx, balances, touched, { ...base, dOnHand: p.qty, dBlocked: p.disposition === "QUARANTINE" ? p.qty : 0, locationId: location.id, lotId: lot.id, costCents: costReturned, reason: p.reason ? `Reso ordine ${s.orderRef}: ${p.reason}` : `Reso ordine ${s.orderRef}` });
+    }
+    await tx.saleLine.update({ where: { id: s.id }, data: { returnedQty: { increment: p.qty }, refundCents: { increment: refund }, feesRefundedCents: { increment: feesBack }, returnedCostCents: { increment: p.disposition === "DISCARD" ? 0 : costReturned ?? 0 }, returnedAt: new Date() } });
+    await tx.saleReturn.create({ data: { saleLineId: s.id, qty: p.qty, disposition: p.disposition, refundCents: refund, feesRefundedCents: feesBack, costReturnedCents: p.disposition === "DISCARD" ? 0 : costReturned ?? 0, reason: p.reason, actor: p.actor } });
+    await recalcSale(tx, s.channel, s.orderRef, s.lineRef);
+    return { returned: p.qty, refundCents: refund };
+  });
+}
+
+export function reserveStock(p0: ReserveParams) {
+  const p = { ...p0 };
   const lineRef = p.lineRef ?? "";
   const key = p.key ?? `reserve:${p.channel}:${p.orderRef}:${lineRef}`;
   return runCommand(`reserve:${key}`, "RESERVE", async (tx, touched) => {
     assertQty(p.qty);
+    if (!p.orderRef.trim()) p.orderRef = await nextOrderNumber(tx, "MAN"); // vendita al banco senza numero: ne riceve uno progressivo
     const balances = await lockBalances(tx, [p.skuId]);
     const existing = await tx.invReservation.findUnique({ where: { channel_orderRef_lineRef: { channel: p.channel, orderRef: p.orderRef, lineRef } } });
     if (existing) return { status: existing.status === "RELEASED" ? "RELEASED" : "ALREADY_RESERVED", reservationId: existing.id };
@@ -407,7 +485,8 @@ export function reserveStock(p: ReserveParams) {
     }
     const res = await tx.invReservation.create({ data: { skuId: p.skuId, channel: p.channel, orderRef: p.orderRef, lineRef, qty: p.qty, note: p.note } });
     await move(tx, balances, touched, { type: "RESERVE", skuId: p.skuId, actor: p.actor, dReserved: p.qty, quantity: p.qty, channel: p.channel, orderRef: p.orderRef, lineRef, reservationId: res.id, key });
-    return { status: "RESERVED", reservationId: res.id };
+    await ensureSaleLine(tx, { channel: p.channel, orderRef: p.orderRef, lineRef, qty: p.qty, skuId: p.skuId, title: p.title, revenueCents: p.revenueCents });
+    return { status: "RESERVED", reservationId: res.id, orderRef: p.orderRef };
   });
 }
 
@@ -424,6 +503,7 @@ export function releaseReservation(p: { key: string; actor: string; reservationI
     await move(tx, balances, touched, { type: "RELEASE", skuId: r.skuId, actor: p.actor, dReserved: -q, quantity: q, channel: r.channel, orderRef: r.orderRef, lineRef: r.lineRef, reservationId: r.id, reason: p.reason ?? "Prenotazione liberata", key: p.key });
     const releasedTotal = r.qtyReleased + q;
     await tx.invReservation.update({ where: { id: r.id }, data: { qtyReleased: releasedTotal, status: releasedTotal + r.qtyFulfilled >= r.qty ? (r.qtyFulfilled > 0 ? "FULFILLED" : "RELEASED") : "OPEN" } });
+    await recalcSale(tx, r.channel, r.orderRef, r.lineRef);
     return { released: q };
   });
 }
@@ -446,7 +526,10 @@ export function fulfillReservation(p: { key: string; actor: string; reservationI
     await tx.invReservation.update({ where: { id: r.id }, data: { qtyFulfilled: done, status: done + r.qtyReleased >= r.qty ? "FULFILLED" : "OPEN" } });
     // il costo storico resta attaccato alla riga venduta: un acquisto successivo non cambia mai il margine di una vendita passata
     const sale = await tx.saleLine.findUnique({ where: { channel_orderRef_lineRef: { channel: r.channel, orderRef: r.orderRef, lineRef: r.lineRef } } });
-    if (sale) await tx.saleLine.update({ where: { id: sale.id }, data: { reservationId: r.id, skuId: r.skuId, lotId: parts[0]?.lotId || sale.lotId, fulfilledAt: new Date(), costCents: costCents == null ? sale.costCents : (sale.costCents ?? 0) + costCents } });
+    if (!sale && !INTERNAL_CHANNELS.has(r.channel)) await ensureSaleLine(tx, { channel: r.channel, orderRef: r.orderRef, lineRef: r.lineRef, qty: r.qty, skuId: r.skuId });
+    const sale2 = sale ?? (await tx.saleLine.findUnique({ where: { channel_orderRef_lineRef: { channel: r.channel, orderRef: r.orderRef, lineRef: r.lineRef } } }));
+    if (sale2) await tx.saleLine.update({ where: { id: sale2.id }, data: { reservationId: r.id, skuId: r.skuId, lotId: parts[0]?.lotId || sale2.lotId, fulfilledAt: new Date(), costCents: costCents == null ? sale2.costCents : (sale2.costCents ?? 0) + costCents, ...(sale2.revenueCents == null && p.revenueCents != null ? { revenueCents: p.revenueCents } : {}) } });
+    await recalcSale(tx, r.channel, r.orderRef, r.lineRef);
     return { fulfilled: q, costCents };
   });
 }
@@ -461,7 +544,8 @@ export function sellDirect(p: { key: string; actor: string; skuId: string; qty: 
     const { parts, costCents } = await consumeLots(tx, p.skuId, p.qty, p.lotId);
     const loc = await takeFromLocations(tx, p.skuId, p.qty, p.locationId);
     await move(tx, balances, touched, { type: "SELL_DIRECT", skuId: p.skuId, actor: p.actor, dOnHand: -p.qty, quantity: p.qty, locationId: loc, lotId: parts[0]?.lotId || null, costCents, revenueCents: p.revenueCents, channel: "DIRECT", reason: "Vendita diretta", key: p.key });
-    await tx.saleLine.create({ data: { channel: "DIRECT", orderRef: p.key, lineRef: "1", qty: p.qty, skuId: p.skuId, lotId: parts[0]?.lotId || null, revenueCents: p.revenueCents, costCents, fulfilledAt: new Date() } });
+    const orderRef = await nextOrderNumber(tx, "DIR");
+    await tx.saleLine.create({ data: { channel: "DIRECT", orderRef, lineRef: "1", qty: p.qty, skuId: p.skuId, lotId: parts[0]?.lotId || null, revenueCents: p.revenueCents, costCents, fulfilledAt: new Date(), status: "FULFILLED" } });
     return { sold: p.qty, costCents };
   });
 }
@@ -564,7 +648,7 @@ async function afterCommit(tx: Tx, touched: Set<string>) {
   }
 }
 
-export interface ReserveLine { skuId: string; qty: number; lineRef: string }
+export interface ReserveLine { skuId: string; qty: number; lineRef: string; title?: string; revenueCents?: number | null }
 
 /**
  * Prenotazione atomica di un intero ordine (checkout del sito): tutte le righe o nessuna. Se anche una sola non è coperta
@@ -594,6 +678,7 @@ export function reserveOrder(p: { actor: string; channel: string; orderRef: stri
     for (const l of fresh) {
       const res = await tx.invReservation.create({ data: { skuId: l.skuId, channel: p.channel, orderRef: p.orderRef, lineRef: l.lineRef, qty: l.qty } });
       await move(tx, balances, touched, { type: "RESERVE", skuId: l.skuId, actor: p.actor, dReserved: l.qty, quantity: l.qty, channel: p.channel, orderRef: p.orderRef, lineRef: l.lineRef, reservationId: res.id, key: `${p.channel}:${p.orderRef}:${l.lineRef}` });
+      await ensureSaleLine(tx, { channel: p.channel, orderRef: p.orderRef, lineRef: l.lineRef, qty: l.qty, skuId: l.skuId, title: l.title, revenueCents: l.revenueCents });
       out.push({ lineRef: l.lineRef, reservationId: res.id, status: "RESERVED" });
     }
     return { reservations: out };
@@ -613,6 +698,7 @@ export function releaseOrder(p: { actor: string; channel: string; orderRef: stri
       await move(tx, balances, touched, { type: "RELEASE", skuId: r.skuId, actor: p.actor, dReserved: -q, quantity: q, channel: r.channel, orderRef: r.orderRef, lineRef: r.lineRef, reservationId: r.id, reason: p.reason });
       const rel = r.qtyReleased + q;
       await tx.invReservation.update({ where: { id: r.id }, data: { qtyReleased: rel, status: r.qtyFulfilled > 0 ? "FULFILLED" : "RELEASED" } });
+      await recalcSale(tx, r.channel, r.orderRef, r.lineRef);
       released += q;
     }
     return { released };

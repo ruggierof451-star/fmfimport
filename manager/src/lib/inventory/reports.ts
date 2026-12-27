@@ -9,6 +9,11 @@ import { lotRemainingCost, margin } from "@/lib/inventory/money";
 export interface SaleLike {
   revenueCents: number | null;
   costCents: number | null;
+  /** Resi: il rimborso riduce il ricavo, il costo delle unità rientrate in magazzino si storna, le commissioni restituite si sottraggono. */
+  refundCents?: number;
+  returnedCostCents?: number;
+  feesRefundedCents?: number;
+  status?: string;
   feesCents: number;
   affiliateCents: number;
   shippingCostCents: number;
@@ -17,24 +22,27 @@ export interface SaleLike {
 }
 
 export function saleCosts(s: SaleLike): number | null {
-  return s.costCents == null ? null : s.costCents + s.feesCents + s.affiliateCents + s.shippingCostCents + s.packagingCents + s.otherCostsCents;
+  return s.costCents == null ? null : s.costCents - (s.returnedCostCents ?? 0) + s.feesCents - (s.feesRefundedCents ?? 0) + s.affiliateCents + s.shippingCostCents + s.packagingCents + s.otherCostsCents;
 }
+export const saleRevenue = (s: SaleLike): number | null => (s.revenueCents == null ? null : s.revenueCents - (s.refundCents ?? 0));
 export function saleMargin(s: SaleLike) {
-  const m = margin(s.revenueCents, saleCosts(s));
+  const m = margin(saleRevenue(s), saleCosts(s));
   return { ...m, incomplete: m.marginCents == null };
 }
 
-export interface Summary { lines: number; revenueCents: number; costsCents: number; marginCents: number; pct: number | null; incomplete: number }
+export interface Summary { pending: number; lines: number; revenueCents: number; costsCents: number; marginCents: number; pct: number | null; incomplete: number }
 
 /** Somma solo le righe complete; quelle incomplete sono contate a parte (mai nascoste né azzerate). */
 export function summarize(rows: SaleLike[]): Summary {
-  let revenue = 0, costs = 0, incomplete = 0, n = 0;
+  let revenue = 0, costs = 0, incomplete = 0, n = 0, pending = 0;
   for (const r of rows) {
-    const c = saleCosts(r);
-    if (r.revenueCents == null || c == null) { incomplete++; continue; }
-    revenue += r.revenueCents; costs += c; n++;
+    if (r.status === "CANCELLED") continue; // annullata prima dell'uscita: non è una vendita
+    if (r.status === "OPEN") { pending++; continue; } // ordine non ancora evaso: nessun margine realizzato
+    const c = saleCosts(r), rev = saleRevenue(r);
+    if (rev == null || c == null) { incomplete++; continue; }
+    revenue += rev; costs += c; n++;
   }
-  return { lines: n, revenueCents: revenue, costsCents: costs, marginCents: revenue - costs, pct: revenue > 0 ? ((revenue - costs) / revenue) * 100 : null, incomplete };
+  return { pending, lines: n, revenueCents: revenue, costsCents: costs, marginCents: revenue - costs, pct: revenue > 0 ? ((revenue - costs) / revenue) * 100 : null, incomplete };
 }
 
 export interface ReportFilter { from?: Date; to?: Date; channel?: string; liveSessionId?: string; skuId?: string }
@@ -52,10 +60,10 @@ export async function boxReports() {
   const out = [];
   for (const lot of lots) {
     const sales = await prisma.saleLine.findMany({ where: { lotId: lot.id } });
-    const sold = sales.reduce((a, s) => a + s.qty, 0);
+    const sold = sales.reduce((a, s) => a + (s.status === "CANCELLED" || s.status === "OPEN" ? 0 : s.qty - s.returnedQty), 0);
     const rem = lot.receivedQty - lot.consumedQty;
     const sum = summarize(sales);
-    const revenue = sales.reduce((a, s) => a + (s.revenueCents ?? 0), 0);
+    const revenue = sales.reduce((a, s) => a + (saleRevenue(s) ?? 0), 0);
     const avg = sold > 0 && sales.every((s) => s.revenueCents != null) ? revenue / sold : null;
     const residual = lot.totalCostCents == null ? null : lotRemainingCost(lot.totalCostCents, lot.receivedQty, lot.consumedQty);
     out.push({

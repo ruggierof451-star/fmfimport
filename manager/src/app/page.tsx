@@ -33,6 +33,7 @@ export default async function OggiPage() {
         <Link href="/carichi" className="alt">Nuovo carico<span>Arrivo dal fornitore</span></Link>
         <Link href="/prodotti/nuovo" className="alt">Nuovo prodotto<span>Codice e QR automatici</span></Link>
         <Link href="/ordini" className="alt">Ordini e LIVE<span>Prepara e associa</span></Link>
+        <Link href="/vendite" className="alt">Vendite e resi<span>Cerca per numero ordine</span></Link>
       </div>
       <div className="inv-kpis">
         {seeCosts && <div className="inv-kpi"><span>Valore scorte al costo</span><b>{formatEur(total)}</b>{missingCost > 0 && <span> · {missingCost} lotti “da completare”</span>}</div>}

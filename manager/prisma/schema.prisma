@@ -423,9 +423,35 @@ model SaleLine {
   lotId                  String? // lotto da cui è uscita la riga (report per box aperto)
   fulfilledAt            DateTime?
   createdAt              DateTime     @default(now())
+  /// OPEN (da evadere) | FULFILLED | CANCELLED (annullata prima dell'uscita) | RETURNED | PARTIAL_RETURN
+  status                 String       @default("OPEN")
+  returnedQty            Int          @default(0)
+  refundCents            Int          @default(0) // rimborsato al cliente
+  feesRefundedCents      Int          @default(0) // commissioni restituite dal canale
+  returnedCostCents      Int          @default(0) // costo delle unità rientrate in magazzino (stornato dal costo del venduto)
+  returnedAt             DateTime?
+  returns                SaleReturn[]
 
   @@unique([channel, orderRef, lineRef])
   @@index([liveSessionId])
+  @@index([orderRef])
+}
+
+/// Ogni reso (anche parziale e a distanza di giorni) è una riga: la vendita originale non si cancella mai, si storna.
+model SaleReturn {
+  id                String   @id @default(cuid())
+  saleLineId        String
+  saleLine          SaleLine @relation(fields: [saleLineId], references: [id])
+  qty               Int
+  disposition       String // RESTOCK | QUARANTINE | DISCARD
+  refundCents       Int      @default(0)
+  feesRefundedCents Int      @default(0)
+  costReturnedCents Int      @default(0)
+  reason            String?
+  actor             String
+  createdAt         DateTime @default(now())
+
+  @@index([saleLineId])
 }
 
 /// Testo di un QR esterno (es. certificato GRAAD) associato a mano una volta a una scheda.

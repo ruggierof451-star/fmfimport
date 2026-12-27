@@ -1,6 +1,7 @@
 "use server";
 
 import { requirePerm } from "@/lib/auth";
+import { parseEurToCents } from "@/lib/inventory/money";
 import { parseStockCsv } from "@/lib/inventory/csv-import";
 import type { Perm } from "@/lib/permissions";
 import * as svc from "@/lib/inventory/service";
@@ -80,8 +81,14 @@ export async function holdForOpeningAction(input: { key: string; boxSkuId: strin
 export async function releaseAction(input: { key: string; reservationId: string; qty?: number }) {
   return wrap("stock", (who) => svc.releaseReservation({ ...input, actor: who }), (r) => `Liberati ${r.released} pezzi.`);
 }
-export async function reserveAction(input: { key: string; skuId: string; qty: number; channel: string; orderRef: string; lineRef?: string }) {
-  return wrap("stock", (who) => svc.reserveStock({ ...input, qty: int(input.qty), actor: who, local: true }), () => "Prenotazione registrata.");
+export async function reserveAction(input: { key: string; skuId: string; qty: number; channel: string; orderRef: string; lineRef?: string; price?: string }) {
+  return wrap("stock", (who) => {
+    const orderRef = input.orderRef.trim();
+    if (!orderRef && input.channel !== "MANUAL") throw new InvError("INVALID", "Inserisci il numero d'ordine del sito o di TikTok: serve per collegare la vendita.");
+    const revenueCents = input.price?.trim() ? parseEurToCents(input.price) : null;
+    if (input.price?.trim() && revenueCents == null) throw new InvError("INVALID", "Prezzo non valido (es. 7,00).");
+    return svc.reserveStock({ key: input.key, skuId: input.skuId, qty: int(input.qty), channel: input.channel, orderRef, lineRef: input.lineRef, revenueCents, actor: who, local: true });
+  }, (r) => `Ordine ${(r as { orderRef?: string }).orderRef ?? ""} registrato.`.replace("  ", " "));
 }
 export async function fulfillAction(input: { key: string; reservationId: string; qty?: number }) {
   return wrap("stock", (who) => svc.fulfillReservation({ ...input, actor: who }), (r) => `Uscita registrata: ${r.fulfilled} pezzi.`);
@@ -176,4 +183,19 @@ export async function csvCommitAction(input: { key: string; text: string }) {
     }
     return { imported: rows.length };
   }, (r) => `Importati ${r.imported} articoli.`);
+}
+
+/** Reso (anche parziale/tardivo) di una riga venduta: storna la vendita e riporta la merce in magazzino secondo l'esito. */
+export async function returnSaleAction(input: { key: string; saleLineId: string; qty: number; disposition: "RESTOCK" | "QUARANTINE" | "DISCARD"; refund?: string; feesRefunded?: string; reason?: string }) {
+  return wrap("stock", (who) => {
+    const refundCents = input.refund?.trim() ? parseEurToCents(input.refund) : null;
+    const feesRefundedCents = input.feesRefunded?.trim() ? parseEurToCents(input.feesRefunded) : 0;
+    if ((input.refund?.trim() && refundCents == null) || feesRefundedCents == null) throw new InvError("INVALID", "Importo non valido (es. 12,50).");
+    return svc.returnSale({ key: input.key, actor: who, saleLineId: input.saleLineId, qty: int(input.qty), disposition: input.disposition, refundCents, feesRefundedCents, reason: input.reason?.trim() || undefined });
+  }, (r) => `Reso registrato: ${r.returned} pz, rimborso ${(r.refundCents / 100).toFixed(2).replace(".", ",")} €. Vendita stornata.`);
+}
+
+/** Annulla un ordine NON ancora evaso: libera le prenotazioni (sito e TikTok si riallineano da soli). */
+export async function cancelOrderAction(input: { channel: string; orderRef: string }) {
+  return wrap("stock", (who) => svc.releaseOrder({ actor: who, channel: input.channel, orderRef: input.orderRef, reason: "Ordine annullato" }), (r) => (r.released ? `Ordine annullato: liberati ${r.released} pezzi.` : "Nulla da annullare: l'ordine è già evaso o annullato."));
 }

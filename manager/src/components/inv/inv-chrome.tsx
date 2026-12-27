@@ -10,6 +10,7 @@ const TABS = [
   ["/prodotti", "Prodotti"],
   ["/carichi", "Carichi"],
   ["/ordini", "Ordini e LIVE"],
+  ["/vendite", "Vendite e resi"],
   ["/report", "Report"],
   ["/altro", "Altro"],
 ] as const;

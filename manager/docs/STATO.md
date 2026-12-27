@@ -66,3 +66,9 @@ INV_TEST_DATABASE_URL='postgresql://…/fmf_test?schema=manager' npm test
 
 ## Correzioni beta 27/12 (vedi REPORT-CORREZIONI-BETA.md)
 Query SQL con schema esplicito, scanner riscritto, etichette adattive, QR unificato (aste/LIVE), form resi, pagina Ordini, diagnostica DB, suite end-to-end `e2e/`.
+
+## Vendite collegate all'ordine e resi (28/12)
+- Ogni vendita ha il **numero d'ordine** del sito o di TikTok (`orderRef`); vendite dirette `DIR-000001`, manuali `MAN-000001`. Pagina **Vendite e resi** con ricerca per numero.
+- **Reso a distanza di giorni** (totale o parziale): storna rimborso, costo e commissioni restituite; la merce rientra, va in quarantena o viene scartata; i canali si riallineano da soli. La vendita originale resta nello storico (tabella `SaleReturn`).
+- **Annullamento** di un ordine non ancora evaso: libera la merce, la riga diventa «Annullata» ed esce dai margini.
+- L'API del sito accetta `title` e `revenueCents` per riga; `orderRef` = numero ordine del sito.
