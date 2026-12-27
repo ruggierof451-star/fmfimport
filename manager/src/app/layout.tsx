@@ -1,20 +1,20 @@
 import type { Metadata, Viewport } from "next";
-import { cookies } from "next/headers";
 import { InvTabs, LiveSync } from "@/components/inv/inv-chrome";
-import { COOKIE } from "@/lib/auth";
+import { currentUser } from "@/lib/auth";
+import { LogoutButton } from "@/components/inv/logout-button";
 import "./globals.css";
 
 export const metadata: Metadata = { title: "FMF Manager", robots: { index: false, follow: false }, manifest: "/manifest.webmanifest" };
 export const viewport: Viewport = { themeColor: "#000000", width: "device-width", initialScale: 1 };
 
 export default async function RootLayout({ children }: { children: React.ReactNode }) {
-  const logged = !!(await cookies()).get(COOKIE)?.value;
+  const user = await currentUser();
   return (
     <html lang="it">
       <body>
-        <header className="mgr-top"><b>FMF <span>Manager</span></b></header>
+        <header className="mgr-top" style={{ display: "flex", justifyContent: "space-between", alignItems: "center" }}><b>FMF <span>Manager</span></b>{user && <span style={{ fontSize: 12, color: "#cfcfcf" }}>{user.email} · {user.role === "ADMIN" ? "Admin" : user.role === "OPERATOR" ? "Operatore" : "Sola lettura"} <LogoutButton /></span>}</header>
         <main className="mgr-main inv">
-          {logged && (<><InvTabs /><LiveSync /></>)}
+          {user && (<><InvTabs role={user.role} /><LiveSync /></>)}
           {children}
         </main>
       </body>

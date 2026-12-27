@@ -11,7 +11,7 @@ type Mode = "carica" | "scorpora" | "ordine" | "uscita" | "diretta" | "trasferis
 const uid = () => crypto.randomUUID();
 
 /** Pannello azioni su una scheda: una scansione individua il prodotto, una conferma esplicita registra il movimento una sola volta (chiave di idempotenza stabile fra i tentativi). */
-export function SkuActions({ initial, locations, onChanged }: { initial: SkuSummary; locations: { id: string; code: string; name: string }[]; onChanged?: (s: SkuSummary) => void }) {
+export function SkuActions({ initial, locations, onChanged, role = "ADMIN" }: { initial: SkuSummary; locations: { id: string; code: string; name: string }[]; onChanged?: (s: SkuSummary) => void; role?: "ADMIN" | "OPERATOR" | "VIEWER" }) {
   const [sku, setSku] = useState(initial);
   const [mode, setMode] = useState<Mode | null>(null);
   const [qty, setQty] = useState("1");
@@ -117,7 +117,7 @@ export function SkuActions({ initial, locations, onChanged }: { initial: SkuSumm
         </div>
       )}
 
-      <div className="inv-actions">
+      {role === "VIEWER" ? <p className="muted" style={{ fontSize: 13 }}>Account in sola lettura: nessuna operazione disponibile.</p> : <div className="inv-actions">
         <button className={mode === "carica" ? "on" : ""} onClick={() => pick("carica")}>Carica</button>
         {isBox && <button className={mode === "scorpora" ? "on" : ""} onClick={() => pick("scorpora")}>Scorpora</button>}
         <button className={mode === "ordine" ? "on" : ""} onClick={() => pick("ordine")}>Prepara ordine</button>
@@ -125,8 +125,8 @@ export function SkuActions({ initial, locations, onChanged }: { initial: SkuSumm
         <button className={mode === "diretta" ? "on" : ""} onClick={() => pick("diretta")}>Vendita diretta</button>
         <button className={mode === "trasferisci" ? "on" : ""} onClick={() => pick("trasferisci")}>Trasferisci</button>
         <button className={mode === "reso" ? "on" : ""} onClick={() => pick("reso")}>Reso</button>
-        <button className={mode === "rettifica" ? "on" : ""} onClick={() => pick("rettifica")}>Rettifica</button>
-      </div>
+        {role === "ADMIN" && <button className={mode === "rettifica" ? "on" : ""} onClick={() => pick("rettifica")}>Rettifica</button>}
+      </div>}
 
       {mode && (
         <div>

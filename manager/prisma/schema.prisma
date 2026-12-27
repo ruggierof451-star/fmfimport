@@ -339,3 +339,99 @@ model ApiClient {
   active    Boolean  @default(true)
   createdAt DateTime @default(now())
 }
+
+enum StaffRole {
+  ADMIN // integrazioni, costi, utenti, rettifiche
+  OPERATOR // carichi, scansione, prelievi, ordini
+  VIEWER // sola lettura
+}
+
+/// Account personali del team del gestionale (ruoli configurabili). Indipendenti dagli utenti del sito.
+model StaffUser {
+  id           String    @id @default(cuid())
+  email        String    @unique
+  name         String?
+  passwordHash String
+  role         StaffRole @default(OPERATOR)
+  active       Boolean   @default(true)
+  createdAt    DateTime  @default(now())
+}
+
+/// Abbinamento temporaneo telefono → postazione PC: codice monouso a breve scadenza, revocabile.
+model PairingSession {
+  id             String       @id @default(cuid())
+  codeHash       String       @unique
+  stationUser    String // email di chi ha aperto la postazione PC
+  phoneUser      String?
+  status         String       @default("PENDING") // PENDING | PAIRED | REVOKED
+  expiresAt      DateTime
+  pairedAt       DateTime?
+  /// Contesto d'ordine corrente sul PC: una scansione "rimasta indietro" con versione diversa viene scartata.
+  contextRef     String?
+  contextVersion Int          @default(0)
+  createdAt      DateTime     @default(now())
+  scans          PairedScan[]
+}
+
+model PairedScan {
+  id             String         @id @default(cuid())
+  pairingId      String
+  pairing        PairingSession @relation(fields: [pairingId], references: [id])
+  skuId          String
+  contextVersion Int
+  status         String         @default("NEW") // NEW | DELIVERED | DISCARDED
+  createdAt      DateTime       @default(now())
+
+  @@index([pairingId, status])
+}
+
+/// Sessione LIVE (es. room_id di TikTok), per attribuire vendite e margine.
+model LiveSession {
+  id        String     @id @default(cuid())
+  name      String
+  channel   String     @default("TIKTOK")
+  roomId    String?
+  startedAt DateTime   @default(now())
+  endedAt   DateTime?
+  sales     SaleLine[]
+}
+
+/// Riga venduta con i dati economici (prezzo finale reale, mai il listino). Importi in centesimi.
+model SaleLine {
+  id                     String       @id @default(cuid())
+  channel                String
+  orderRef               String
+  lineRef                String       @default("")
+  orderType              String       @default("NORMAL") // NORMAL | AUCTION
+  title                  String?
+  qty                    Int          @default(1)
+  skuId                  String?
+  reservationId          String?
+  liveSessionId          String?
+  liveSession            LiveSession? @relation(fields: [liveSessionId], references: [id])
+  /// null = "da verificare": il dato non è disponibile e NON si sostituisce col listino.
+  revenueCents           Int? // incassato da FMF per la riga (dopo sconti, IVA come da vatIncluded)
+  auctionPriceCents      Int? // prezzo di aggiudicazione, se esposto
+  discountFundedBySeller Int          @default(0)
+  shippingCostCents      Int          @default(0) // a carico FMF
+  feesCents              Int          @default(0) // commissioni piattaforma
+  affiliateCents         Int          @default(0)
+  packagingCents         Int          @default(0)
+  otherCostsCents        Int          @default(0)
+  vatIncluded            Boolean      @default(true)
+  costCents              Int? // costo del venduto, copiato dal movimento di uscita
+  lotId                  String? // lotto da cui è uscita la riga (report per box aperto)
+  fulfilledAt            DateTime?
+  createdAt              DateTime     @default(now())
+
+  @@unique([channel, orderRef, lineRef])
+  @@index([liveSessionId])
+}
+
+/// Testo di un QR esterno (es. certificato GRAAD) associato a mano una volta a una scheda.
+model SkuAlias {
+  id        String   @id @default(cuid())
+  text      String   @unique
+  skuId     String
+  createdAt DateTime @default(now())
+}

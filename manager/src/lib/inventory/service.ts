@@ -429,6 +429,9 @@ export function fulfillReservation(p: { key: string; actor: string; reservationI
     await move(tx, balances, touched, { type: "FULFILL", skuId: r.skuId, actor: p.actor, dOnHand: -q, dReserved: -q, quantity: q, locationId: loc, lotId: parts[0]?.lotId || null, costCents, revenueCents: p.revenueCents, channel: r.channel, orderRef: r.orderRef, lineRef: r.lineRef, reservationId: r.id, reason: "Uscita ordine", key: p.key });
     const done = r.qtyFulfilled + q;
     await tx.invReservation.update({ where: { id: r.id }, data: { qtyFulfilled: done, status: done + r.qtyReleased >= r.qty ? "FULFILLED" : "OPEN" } });
+    // il costo storico resta attaccato alla riga venduta: un acquisto successivo non cambia mai il margine di una vendita passata
+    const sale = await tx.saleLine.findUnique({ where: { channel_orderRef_lineRef: { channel: r.channel, orderRef: r.orderRef, lineRef: r.lineRef } } });
+    if (sale) await tx.saleLine.update({ where: { id: sale.id }, data: { reservationId: r.id, skuId: r.skuId, lotId: parts[0]?.lotId || sale.lotId, fulfilledAt: new Date(), costCents: costCents == null ? sale.costCents : (sale.costCents ?? 0) + costCents } });
     return { fulfilled: q, costCents };
   });
 }
@@ -443,6 +446,7 @@ export function sellDirect(p: { key: string; actor: string; skuId: string; qty: 
     const { parts, costCents } = await consumeLots(tx, p.skuId, p.qty, p.lotId);
     const loc = await takeFromLocations(tx, p.skuId, p.qty, p.locationId);
     await move(tx, balances, touched, { type: "SELL_DIRECT", skuId: p.skuId, actor: p.actor, dOnHand: -p.qty, quantity: p.qty, locationId: loc, lotId: parts[0]?.lotId || null, costCents, revenueCents: p.revenueCents, channel: "DIRECT", reason: "Vendita diretta", key: p.key });
+    await tx.saleLine.create({ data: { channel: "DIRECT", orderRef: p.key, lineRef: "1", qty: p.qty, skuId: p.skuId, lotId: parts[0]?.lotId || null, revenueCents: p.revenueCents, costCents, fulfilledAt: new Date() } });
     return { sold: p.qty, costCents };
   });
 }
@@ -597,5 +601,43 @@ export function releaseOrder(p: { actor: string; channel: string; orderRef: stri
       released += q;
     }
     return { released };
+  });
+}
+
+
+/** Riserva preventivamente per la LIVE un esemplare unico esposto tramite inserzioni generiche (così non si vende altrove). */
+export function holdForLive(p: { actor: string; skuId: string; liveSessionId: string }) {
+  return reserveStock({ actor: p.actor, skuId: p.skuId, qty: 1, channel: "LIVE", orderRef: p.liveSessionId, lineRef: p.skuId, local: true, note: "Esemplare esposto in LIVE" });
+}
+
+/**
+ * "Da associare": l'operatore sceglie la riga d'ordine (asta/inserzione generica) e la carta/prodotto scansionato.
+ * Il legame vale per QUELLA riga soltanto. Se c'era una riserva LIVE sullo stesso articolo, viene convertita nella riga
+ * (nessun momento in cui l'esemplare risulti libero). Una carta già venduta o già riservata viene rifiutata.
+ */
+export function associateLine(p: { actor: string; channel: string; orderRef: string; lineRef: string; skuId: string; qty?: number }) {
+  return runCommand(`associate:${p.channel}:${p.orderRef}:${p.lineRef}`, "ASSOCIATE", async (tx, touched) => {
+    const line = await tx.saleLine.findUnique({ where: { channel_orderRef_lineRef: { channel: p.channel, orderRef: p.orderRef, lineRef: p.lineRef } } });
+    if (!line) throw new InvError("NOT_FOUND", "Riga d'ordine inesistente.");
+    const qty = p.qty ?? line.qty;
+    assertQty(qty);
+    const balances = await lockBalances(tx, [p.skuId]);
+    const existing = await tx.invReservation.findUnique({ where: { channel_orderRef_lineRef: { channel: p.channel, orderRef: p.orderRef, lineRef: p.lineRef } } });
+    if (existing) throw new InvError("CONFLICT", "La riga è già associata.");
+    const hold = await tx.invReservation.findFirst({ where: { skuId: p.skuId, channel: "LIVE", status: "OPEN" } });
+    let reservationId: string;
+    if (hold && hold.qty >= qty) {
+      await tx.invReservation.update({ where: { id: hold.id }, data: { channel: p.channel, orderRef: p.orderRef, lineRef: p.lineRef, note: "Da esemplare esposto in LIVE" } });
+      reservationId = hold.id;
+    } else {
+      const av = availableOf(balances.get(p.skuId)!);
+      if (av < qty) throw new InvError("INSUFFICIENT", `Articolo non disponibile (già venduto o riservato): disponibili ${av}.`);
+      const res = await tx.invReservation.create({ data: { skuId: p.skuId, channel: p.channel, orderRef: p.orderRef, lineRef: p.lineRef, qty } });
+      await move(tx, balances, touched, { type: "RESERVE", skuId: p.skuId, actor: p.actor, dReserved: qty, quantity: qty, channel: p.channel, orderRef: p.orderRef, lineRef: p.lineRef, reservationId: res.id, reason: "Associata manualmente" });
+      reservationId = res.id;
+    }
+    await tx.saleLine.update({ where: { id: line.id }, data: { skuId: p.skuId, reservationId } });
+    await tx.invException.updateMany({ where: { channel: p.channel, orderRef: p.orderRef, lineRef: p.lineRef, status: "OPEN" }, data: { status: "RESOLVED", resolvedAt: new Date() } });
+    return { reservationId };
   });
 }

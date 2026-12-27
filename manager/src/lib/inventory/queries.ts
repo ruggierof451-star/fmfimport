@@ -70,8 +70,37 @@ export async function getSkuSummary(where: { id?: string; qrToken?: string; code
   };
 }
 
-/** Ricerca per token, codice, certificato o testo libero nel nome. */
+const CERT_HOSTS: Record<string, string> = { "graad.eu": "GRAAD", "www.graad.eu": "GRAAD", "psacard.com": "PSA", "www.psacard.com": "PSA" };
+const allowedCertHosts = () => ({ ...CERT_HOSTS, ...Object.fromEntries((process.env.ALLOWED_CERT_HOSTS ?? "").split(",").filter(Boolean).map((h) => [h.trim().toLowerCase(), h.trim().toUpperCase()])) });
+
+/**
+ * QR di certificati di grading: si legge il TESTO (nessuna navigazione, nessun servizio di importazione inventato) e si accettano solo
+ * i domini previsti. Il numero certificato è l'ultimo segmento numerico dell'indirizzo; se il formato non coincide con nessuna carta
+ * si chiede l'associazione manuale una volta (SkuAlias). Zeri iniziali conservati (resta testo).
+ */
+export function parseCert(text: string): { company: string; cert: string } | null {
+  let u: URL;
+  try { u = new URL(text.trim()); } catch { return null; }
+  if (u.protocol !== "https:") return null;
+  const company = allowedCertHosts()[u.hostname.toLowerCase()];
+  if (!company) return null;
+  const q = u.searchParams.get("cert") ?? u.searchParams.get("id") ?? u.searchParams.get("certNumber");
+  const seg = [...u.pathname.split("/").filter(Boolean)].reverse().find((x) => /^\d{4,}$/.test(x));
+  const cert = q && /^\d{4,}$/.test(q) ? q : seg;
+  return cert ? { company, cert } : null;
+}
+
+/** Ricerca per token, alias, certificato o testo libero nel nome. */
 export async function findSkus(text: string, limit = 12): Promise<SkuSummary[]> {
+  const alias = await prisma.skuAlias.findUnique({ where: { text: text.trim() } });
+  if (alias) { const one = await getSkuSummary({ id: alias.skuId }); if (one) return [one]; }
+  const cert = parseCert(text);
+  if (cert) {
+    const hit = await prisma.invSku.findFirst({ where: { gradingCompany: cert.company, certNumber: cert.cert }, select: { id: true } });
+    const one = hit ? await getSkuSummary({ id: hit.id }) : null;
+    return one ? [one] : [];
+  }
+  if (/^https?:\/\//i.test(text.trim()) && !/\/q\/[A-Za-z0-9_-]{16,}/.test(text)) return []; // URL di dominio non previsto: mai interpretato né aperto
   const { token, raw } = parseScanned(text);
   if (token) {
     const one = await getSkuSummary({ qrToken: token });

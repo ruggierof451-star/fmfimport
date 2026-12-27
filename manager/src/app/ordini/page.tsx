@@ -1,11 +1,16 @@
 import { prisma } from "@/lib/prisma";
 import { CommandButton } from "@/components/inv/forms";
+import { LiveStart, LiveEnd, LiveHold, AssociateRow } from "@/components/inv/live-panel";
 import { fulfillAction, releaseAction, resolveExceptionAction } from "@/lib/inventory/actions";
 
 export const dynamic = "force-dynamic";
 
 export default async function OrdiniPage({ searchParams }: { searchParams: Promise<{ channel?: string; all?: string }> }) {
   const { channel = "", all = "" } = await searchParams;
+  const [lives, unassigned] = await Promise.all([
+    prisma.liveSession.findMany({ where: { endedAt: null }, orderBy: { startedAt: "desc" } }),
+    prisma.saleLine.findMany({ where: { skuId: null, reservationId: null }, orderBy: { createdAt: "desc" }, take: 50 }),
+  ]);
   const [res, ex] = await Promise.all([
     prisma.invReservation.findMany({ where: { ...(channel ? { channel } : {}), ...(all ? {} : { status: "OPEN" }) }, include: { sku: { select: { name: true, code: true } } }, orderBy: { createdAt: "desc" }, take: 200 }),
     prisma.invException.findMany({ where: { status: "OPEN" }, orderBy: { createdAt: "desc" } }),
@@ -25,6 +30,16 @@ export default async function OrdiniPage({ searchParams }: { searchParams: Promi
               <td style={{ whiteSpace: "nowrap" }}>{open > 0 && <><CommandButton label="Uscita" run={(key) => fulfillAction({ key, reservationId: r.id })} /> <CommandButton label="Libera" confirmText="Liberare la prenotazione?" run={(key) => releaseAction({ key, reservationId: r.id })} /></>}</td></tr>); })}
             {!res.length && <tr><td colSpan={6} className="muted">Nessuna prenotazione.</td></tr>}</tbody></table>
         <p className="muted" style={{ fontSize: 12 }}>I dati cliente non vengono mostrati in questa vista (può finire in diretta).</p>
+      </div>
+      <div className="admin-card">
+        <h2 style={{ fontSize: 16 }}>LIVE in corso</h2>
+        <LiveStart />
+        {lives.map((l) => <div key={l.id} style={{ marginTop: 10, display: "grid", gap: 6 }}><b>{l.name}</b> <span className="muted">{l.roomId ?? ""}</span><LiveHold liveSessionId={l.id} /><LiveEnd id={l.id} /></div>)}
+      </div>
+      <div className="admin-card" style={{ overflowX: "auto" }}>
+        <h2 style={{ fontSize: 16 }}>Da associare (aste / inserzioni generiche)</h2>
+        {unassigned.length ? <table className="admin"><tbody>{unassigned.map((u) => <tr key={u.id}><td>{u.channel} {u.orderRef}/{u.lineRef}</td><td>{u.title ?? "—"}</td><td>{u.orderType === "AUCTION" ? "asta" : ""}</td><td><AssociateRow channel={u.channel} orderRef={u.orderRef} lineRef={u.lineRef} /></td></tr>)}</tbody></table> : <p className="muted" style={{ margin: 0 }}>Nessuna riga in attesa.</p>}
+        <p className="muted" style={{ fontSize: 12 }}>Scansiona la carta dalla pagina Scansiona per leggerne l&apos;ID, poi associala alla riga. Una carta già venduta o riservata viene rifiutata.</p>
       </div>
       <div className="admin-card">
         <h2 style={{ fontSize: 16 }}>Eccezioni da risolvere</h2>

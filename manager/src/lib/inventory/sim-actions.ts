@@ -1,6 +1,6 @@
 "use server";
 
-import { requireAdmin } from "@/lib/auth";
+import { requirePerm } from "@/lib/auth";
 import { prisma } from "@/lib/prisma";
 import { ingestChannelEvent, processOutbox, reconcile } from "@/lib/inventory/channels";
 
@@ -8,7 +8,7 @@ import { simEnabled } from "@/lib/inventory/sim-flag";
 
 async function guard() {
   if (!simEnabled()) throw new Error("Simulatore disattivato in produzione.");
-  if (!(await requireAdmin())) throw new Error("Non autorizzato.");
+  if (!(await requirePerm("integrations"))) throw new Error("Non autorizzato.");
 }
 
 export async function simOrderAction(channel: "SITE" | "TIKTOK", qty: number) {

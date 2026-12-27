@@ -144,7 +144,12 @@ export async function reconcile(adapterOverride?: ChannelAdapter, now = new Date
 
 // ── Eventi dai canali ───────────────────────────────────────────────────────
 
-export interface OrderLineEvent { lineRef: string; listingExternalId: string; qty: number; cancelQty?: number }
+export interface OrderLineEvent {
+  lineRef: string; listingExternalId: string; qty: number; cancelQty?: number;
+  /** Dati economici (centesimi). Se assenti restano "da verificare": non si usa mai il listino come prezzo finale. */
+  title?: string; orderType?: "NORMAL" | "AUCTION"; liveRoomId?: string;
+  revenueCents?: number; auctionPriceCents?: number; feesCents?: number; affiliateCents?: number; shippingCostCents?: number; packagingCents?: number; otherCostsCents?: number;
+}
 export interface ChannelEventInput {
   channel: "SITE" | "TIKTOK";
   eventId: string;
@@ -177,6 +182,23 @@ export async function ingestChannelEvent(ev: ChannelEventInput): Promise<{ dupli
   }
 }
 
+/** Crea/aggiorna la riga venduta senza mai sovrascrivere un dato già noto con "vuoto". */
+async function upsertSaleLine(channel: string, orderRef: string, l: OrderLineEvent, skuId: string | null) {
+  let liveSessionId: string | undefined;
+  if (l.liveRoomId) {
+    const ls = await prisma.liveSession.findFirst({ where: { channel, roomId: l.liveRoomId }, orderBy: { startedAt: "desc" } });
+    liveSessionId = ls?.id ?? (await prisma.liveSession.create({ data: { name: `LIVE ${l.liveRoomId}`, channel, roomId: l.liveRoomId } })).id;
+  }
+  const econ = {
+    ...(l.revenueCents != null ? { revenueCents: l.revenueCents } : {}), ...(l.auctionPriceCents != null ? { auctionPriceCents: l.auctionPriceCents } : {}),
+    ...(l.feesCents != null ? { feesCents: l.feesCents } : {}), ...(l.affiliateCents != null ? { affiliateCents: l.affiliateCents } : {}),
+    ...(l.shippingCostCents != null ? { shippingCostCents: l.shippingCostCents } : {}), ...(l.packagingCents != null ? { packagingCents: l.packagingCents } : {}),
+    ...(l.otherCostsCents != null ? { otherCostsCents: l.otherCostsCents } : {}), ...(l.title ? { title: l.title } : {}), ...(l.orderType ? { orderType: l.orderType } : {}),
+    ...(liveSessionId ? { liveSessionId } : {}), ...(skuId ? { skuId } : {}),
+  };
+  await prisma.saleLine.upsert({ where: { channel_orderRef_lineRef: { channel, orderRef, lineRef: l.lineRef } }, create: { channel, orderRef, lineRef: l.lineRef, qty: l.qty, ...econ }, update: econ });
+}
+
 async function applyChannelEvent(ev: ChannelEventInput) {
   const actor = `${ev.channel.toLowerCase()}${ev.channel === "SITE" || ev.channel === "TIKTOK" ? "-sim" : ""}`;
   if (ev.type === "INVENTORY_CHANGED") {
@@ -195,6 +217,7 @@ async function applyChannelEvent(ev: ChannelEventInput) {
   }
   for (const line of ev.lines ?? []) {
     const listing = await prisma.invChannelListing.findUnique({ where: { channel_externalId: { channel: ev.channel, externalId: line.listingExternalId } } });
+    if (!cancelled) await upsertSaleLine(ev.channel, orderRef, line, listing?.skuId ?? null);
     if (!listing) {
       await prisma.invException.upsert({
         where: { channel_orderRef_lineRef_reason: { channel: ev.channel, orderRef, lineRef: line.lineRef, reason: "Da associare: inserzione senza SKU" } },

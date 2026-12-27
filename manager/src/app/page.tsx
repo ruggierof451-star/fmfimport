@@ -2,6 +2,8 @@ import Link from "next/link";
 import { prisma } from "@/lib/prisma";
 import { formatEur } from "@/lib/inventory/money";
 import { stockValueBySku } from "@/lib/inventory/queries";
+import { currentUser } from "@/lib/auth";
+import { can } from "@/lib/permissions";
 
 export const dynamic = "force-dynamic";
 export const metadata = { title: "Admin · Magazzino" };
@@ -10,6 +12,7 @@ const dayAgo = () => new Date(new Date().getTime() - 24 * 3600 * 1000);
 
 export default async function OggiPage() {
   const since = dayAgo();
+  const seeCosts = can((await currentUser())?.role, "costs");
   const [value, skus, recent, exceptions, listings, pendingOut] = await Promise.all([
     stockValueBySku(),
     prisma.invSku.findMany({ where: { active: true }, include: { balance: true }, orderBy: { name: "asc" } }),
@@ -26,11 +29,11 @@ export default async function OggiPage() {
   return (
     <div style={{ display: "grid", gap: 16 }}>
       <div className="inv-kpis">
-        <div className="inv-kpi"><span>Valore scorte al costo</span><b>{formatEur(total)}</b>{missingCost > 0 && <span> · {missingCost} lotti “da completare”</span>}</div>
+        {seeCosts && <div className="inv-kpi"><span>Valore scorte al costo</span><b>{formatEur(total)}</b>{missingCost > 0 && <span> · {missingCost} lotti “da completare”</span>}</div>}
         <div className="inv-kpi"><span>Acquisti 24h (pezzi)</span><b>{sum(["RECEIVE"], "quantity")}</b></div>
         <div className="inv-kpi"><span>Uscite 24h (pezzi)</span><b>{sales}</b></div>
         <div className="inv-kpi"><span>Resi 24h (pezzi)</span><b>{sum(["RETURN"], "quantity")}</b></div>
-        <div className="inv-kpi"><span>Ricavi vendite dirette 24h</span><b>{formatEur(sum(["SELL_DIRECT"], "revenueCents"))}</b></div>
+        {seeCosts && <div className="inv-kpi"><span>Ricavi vendite dirette 24h</span><b>{formatEur(sum(["SELL_DIRECT"], "revenueCents"))}</b></div>}
         <div className="inv-kpi"><span>Eccezioni aperte</span><b style={{ color: exceptions ? "#ff8a8a" : undefined }}>{exceptions}</b></div>
       </div>
       <div className="inv-grid">

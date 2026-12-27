@@ -8,7 +8,7 @@ type Svc = typeof import("@/lib/inventory/service");
 type Ch = typeof import("@/lib/inventory/channels");
 let svc: Svc, ch: Ch, db: (typeof import("@/lib/prisma"))["prisma"];
 
-const TABLES = ["InvOutbox", "InvChannelEvent", "InvChannelListing", "InvException", "InvReservation", "InvMovement", "InvCommand", "InvLot", "InvReceiptLine", "InvReceipt", "InvSupplier", "InvStock", "InvBalance", "InvComposition", "InvSku", "InvLocation"];
+const TABLES = ["SaleLine", "LiveSession", "SkuAlias", "InvOutbox", "InvChannelEvent", "InvChannelListing", "InvException", "InvReservation", "InvMovement", "InvCommand", "InvLot", "InvReceiptLine", "InvReceipt", "InvSupplier", "InvStock", "InvBalance", "InvComposition", "InvSku", "InvLocation"];
 
 async function world() {
   const pack = await svc.createSku({ code: "PKM-AL-IT-BST", name: "Bustina", kind: "PACK", game: "POKEMON" });

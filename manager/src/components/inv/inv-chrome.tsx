@@ -10,19 +10,25 @@ const TABS = [
   ["/prodotti", "Prodotti"],
   ["/carichi", "Carichi"],
   ["/ordini", "Ordini e LIVE"],
+  ["/report", "Report"],
   ["/movimenti", "Movimenti"],
   ["/etichette", "Etichette"],
+  ["/abbina", "Abbina al PC"],
   ["/integrazioni", "Integrazioni"],
+  ["/importa", "Importa CSV"],
+  ["/utenti", "Utenti"],
   ...(process.env.NODE_ENV !== "production" ? ([["/simulatore", "Simulatore"]] as const) : []),
 ] as const;
 
-export function InvTabs() {
+export function InvTabs({ role = "ADMIN" }: { role?: "ADMIN" | "OPERATOR" | "VIEWER" }) {
   const p = usePathname();
+  const adminOnly = ["/integrazioni", "/utenti", "/simulatore", "/importa", "/report"];
+  const tabs = TABS.filter(([h]) => role === "ADMIN" || !adminOnly.includes(h));
   const on = (h: string) => (h === "/" ? p === h : p.startsWith(h));
   return (
     <>
       <nav className="inv-tabs">
-        {TABS.map(([h, l]) => (
+        {tabs.map(([h, l]) => (
           <Link key={h} href={h} className={on(h) ? "on" : ""}>{l}</Link>
         ))}
       </nav>

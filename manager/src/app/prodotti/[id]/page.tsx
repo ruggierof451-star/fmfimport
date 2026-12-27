@@ -1,6 +1,8 @@
 import { notFound } from "next/navigation";
 import Link from "next/link";
 import { prisma } from "@/lib/prisma";
+import { currentUser } from "@/lib/auth";
+import { can } from "@/lib/permissions";
 import { formatEur, lotRemainingCost } from "@/lib/inventory/money";
 import { qrUrl, getSkuSummary } from "@/lib/inventory/queries";
 import { SkuActions } from "@/components/inv/sku-actions";
@@ -11,6 +13,8 @@ export const dynamic = "force-dynamic";
 
 export default async function SkuPage({ params }: { params: Promise<{ id: string }> }) {
   const { id } = await params;
+  const user = await currentUser();
+  const seeCosts = can(user?.role, "costs");
   const [sku, summary, locations, movements, lots] = await Promise.all([
     prisma.invSku.findUnique({ where: { id } }),
     getSkuSummary({ id }),
@@ -22,7 +26,7 @@ export default async function SkuPage({ params }: { params: Promise<{ id: string
   return (
     <div style={{ display: "grid", gap: 16 }}>
       <div className="inv-grid">
-        <SkuActions initial={summary} locations={locations} />
+        <SkuActions initial={summary} locations={locations} role={user?.role ?? "VIEWER"} />
         <div className="admin-card">
           <h2 style={{ fontSize: 16 }}>Etichetta QR</h2>
           {/* eslint-disable-next-line @next/next/no-img-element */}
@@ -33,13 +37,13 @@ export default async function SkuPage({ params }: { params: Promise<{ id: string
           {summary.composition && <p style={{ fontSize: 13 }}>Composizione: {summary.composition.units} × {summary.composition.childName}</p>}
         </div>
       </div>
-      <CostToggle>
+      {seeCosts && <CostToggle>
         <div className="admin-card" style={{ overflowX: "auto" }}>
           <h2 style={{ fontSize: 16 }}>Lotti e costi</h2>
           <table className="admin"><thead><tr><th>Lotto</th><th>Ricevuti</th><th>Rimasti</th><th>Costo totale</th><th>Valore residuo</th><th>Origine</th></tr></thead>
             <tbody>{lots.map((l) => <tr key={l.id}><td>{l.code ?? l.id.slice(-6)}</td><td>{l.receivedQty}</td><td>{l.receivedQty - l.consumedQty}</td><td>{formatEur(l.totalCostCents)}</td><td>{l.totalCostCents == null ? "da completare" : formatEur(lotRemainingCost(l.totalCostCents, l.receivedQty, l.consumedQty))}</td><td>{l.parentLotId ? (l.originFifo ? "scorporo · FIFO (non verificato)" : "scorporo · lotto verificato") : "carico"}</td></tr>)}</tbody></table>
         </div>
-      </CostToggle>
+      </CostToggle>}
       <div className="admin-card" style={{ overflowX: "auto" }}>
         <h2 style={{ fontSize: 16 }}>Storico movimenti</h2>
         <table className="admin"><thead><tr><th>Quando</th><th>Tipo</th><th>Q.tà</th><th>Fisico dopo</th><th>Riserv. dopo</th><th>Canale / ordine</th><th>Operatore</th><th>Causale</th></tr></thead>

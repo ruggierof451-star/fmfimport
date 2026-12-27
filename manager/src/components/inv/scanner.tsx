@@ -22,7 +22,7 @@ async function decodeImage(bitmap: ImageBitmap): Promise<string | null> {
   return jsQR(d.data, d.width, d.height)?.data ?? null;
 }
 
-export function Scanner({ locations }: { locations: { id: string; code: string; name: string }[] }) {
+export function Scanner({ locations, role, onText }: { locations: { id: string; code: string; name: string }[]; role: "ADMIN" | "OPERATOR" | "VIEWER"; /** Modalità telefono→PC: invece di aprire la scheda, inoltra il testo letto e riarma la fotocamera. */ onText?: (text: string) => Promise<string> }) {
   const video = useRef<HTMLVideoElement>(null);
   const stream = useRef<MediaStream | null>(null);
   const raf = useRef(0);
@@ -32,6 +32,7 @@ export function Scanner({ locations }: { locations: { id: string; code: string; 
   const [err, setErr] = useState<string | null>(null);
   const [pending, start] = useTransition();
   const paused = useRef(false);
+  const [info, setInfo] = useState<string | null>(null);
 
   function stop() {
     cancelAnimationFrame(raf.current);
@@ -43,6 +44,10 @@ export function Scanner({ locations }: { locations: { id: string; code: string; 
 
   function resolve(text: string) {
     setErr(null);
+    if (onText) {
+      start(async () => { setInfo(await onText(text)); setTimeout(() => startCamera(), 1200); });
+      return;
+    }
     start(async () => {
       const r = await lookupAction(text);
       if (!r.ok) return setErr(r.error);
@@ -119,8 +124,9 @@ export function Scanner({ locations }: { locations: { id: string; code: string; 
           <input type="file" accept="image/*" hidden onChange={(e) => onFile(e.target.files?.[0])} />
         </label>
       </div>
+      {info && <div className="inv-msg ok" role="status">{info}</div>}
       {err && <div className="inv-msg err">{err}</div>}
-      {results?.map((s) => <SkuActions key={s.id} initial={s} locations={locations} />)}
+      {results?.map((s) => <SkuActions key={s.id} initial={s} locations={locations} role={role} />)}
     </div>
   );
 }

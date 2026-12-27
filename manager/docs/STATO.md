@@ -42,3 +42,24 @@ cd manager && npm run inv:demo       # scenario demo (solo DB locale, dati DEMO-
 npm run dev                          # http://localhost:3200 (login con un account ADMIN del sito)
 INV_TEST_DATABASE_URL='postgresql://…/fmf_test?schema=manager' npm test
 ```
+
+
+## Aggiornamento — ruoli, abbinamento, LIVE, report, import
+
+| Area | Stato |
+|---|---|
+| Ruoli ADMIN / OPERATOR / VIEWER, account personali (`StaffUser`), permessi per azione, costi nascosti ai non-admin | Fatto, testato |
+| Abbinamento telefono→PC (QR monouso 3 min, revoca, scarto scansioni obsolete, contesto ordine) | Fatto, 3 test |
+| Aste/inserzioni generiche "Da associare", esemplare unico riservato per LIVE, rifiuto carta già venduta | Fatto, testato (97−60−8,73−2=26,27 €) |
+| LIVE (sessioni, room_id, chiusura libera gli esposti), righe vendute con dati economici | Fatto |
+| Report margini per canale / LIVE / box aperto (594−53,46−20−380=140,54 €), incompleti mai azzerati, costo storico immutabile | Fatto, testato |
+| Alias QR certificati (GRAAD/PSA, domini ammessi, nessun URL aperto), associazione manuale | Fatto |
+| Import CSV giacenze con anteprima/validazione | Fatto, testato |
+| Build Vercel senza migrazioni automatiche (solo `MANAGER_RUN_MIGRATIONS=1` in prova, solo schema=manager) | Fatto |
+| Guida Vercel + DB di prova | `docs/VERCEL-PROVA.md` |
+
+## Ancora da fare / da verificare con voi
+- TikTok Shop reale: richiede credenziali (guida passo-passo quando vorrete attivarlo). Finora solo simulatore: **nessuna integrazione reale è verificata**.
+- Collegamento del checkout del sito al ponte: preparato, **non attivato**.
+- Ordini di acquisto con ricezioni parziali: i carichi parziali esistono; manca l'ordine fornitore come documento a sé.
+- PWA offline per le bozze, foto delle carte singole, UI riconciliazione dedicata e modalità go-live a tre stati (oggi: simulatore/HTTP).

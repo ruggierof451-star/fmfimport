@@ -1,10 +1,10 @@
 import { NextResponse, type NextRequest } from "next/server";
-import { requireAdmin } from "@/lib/auth";
+import { requirePerm } from "@/lib/auth";
 import { prisma } from "@/lib/prisma";
 import { buildLabelsPdf } from "@/lib/inventory/labels";
 
 export async function GET(req: NextRequest) {
-  if (!(await requireAdmin())) return NextResponse.json({ error: "Non autorizzato." }, { status: 401 });
+  if (!(await requirePerm("read"))) return NextResponse.json({ error: "Non autorizzato." }, { status: 401 });
   const sp = req.nextUrl.searchParams;
   const ids = (sp.get("ids") ?? "").split(",").filter(Boolean).slice(0, 200);
   const copies = Math.min(Math.max(parseInt(sp.get("copies") ?? "1") || 1, 1), 48);

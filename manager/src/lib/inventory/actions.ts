@@ -1,6 +1,8 @@
 "use server";
 
-import { requireAdmin } from "@/lib/auth";
+import { requirePerm } from "@/lib/auth";
+import { parseStockCsv } from "@/lib/inventory/csv-import";
+import type { Perm } from "@/lib/permissions";
 import * as svc from "@/lib/inventory/service";
 import { InvError } from "@/lib/inventory/service";
 import { findSkus, getSkuSummary, type SkuSummary } from "@/lib/inventory/queries";
@@ -9,16 +11,15 @@ import { prisma } from "@/lib/prisma";
 
 export type ActionResult<T = undefined> = { ok: true; data?: T; message?: string } | { ok: false; error: string };
 
-/** Ruoli: oggi il gestionale è riservato agli admin del sito (stesso accesso + PIN del pannello). */
-async function actor(): Promise<string> {
-  const a = await requireAdmin();
-  if (!a) throw new InvError("INVALID", "Non autorizzato.");
+async function actor(perm: Perm): Promise<string> {
+  const a = await requirePerm(perm);
+  if (!a) throw new InvError("INVALID", "Non hai i permessi per questa operazione.");
   return a.email;
 }
 
-async function wrap<T>(fn: (who: string) => Promise<T>, message?: (r: T) => string): Promise<ActionResult<T>> {
+async function wrap<T>(perm: Perm, fn: (who: string) => Promise<T>, message?: (r: T) => string): Promise<ActionResult<T>> {
   try {
-    const who = await actor();
+    const who = await actor(perm);
     const data = await fn(who);
     const replayed = (data as { replayed?: boolean } | null)?.replayed;
     return { ok: true, data, message: replayed ? "Operazione già registrata: nessuna duplicazione." : message?.(data) };
@@ -32,10 +33,10 @@ async function wrap<T>(fn: (who: string) => Promise<T>, message?: (r: T) => stri
 const int = (n: unknown) => (typeof n === "number" && Number.isInteger(n) ? n : NaN);
 
 export async function lookupAction(text: string): Promise<ActionResult<SkuSummary[]>> {
-  return wrap(async () => findSkus(text));
+  return wrap("read", async () => findSkus(text));
 }
 export async function refreshSkuAction(id: string): Promise<ActionResult<SkuSummary | null>> {
-  return wrap(async () => getSkuSummary({ id }));
+  return wrap("read", async () => getSkuSummary({ id }));
 }
 
 export async function receiveAction(input: {
@@ -46,7 +47,7 @@ export async function receiveAction(input: {
   extraCostsCents?: number;
   lines: { skuId: string; qty: number; unitCostCents: number | null; discountPct?: number }[];
 }) {
-  return wrap(
+  return wrap("stock", 
     async (who) => {
       const lines = input.lines.map((l) => ({ ...l, qty: int(l.qty) }));
       const discounted = lines.map((l) => (l.unitCostCents == null ? null : Math.round(l.unitCostCents * (1 - (l.discountPct ?? 0) / 100))));
@@ -67,38 +68,38 @@ export async function receiveAction(input: {
 }
 
 export async function openBoxAction(input: { key: string; boxSkuId: string; qty: number; holdReservationId?: string }) {
-  return wrap((who) => svc.openBox({ ...input, qty: int(input.qty), actor: who }), (r) => `Box aperti: generate ${r.generated} unità.`);
+  return wrap("stock", (who) => svc.openBox({ ...input, qty: int(input.qty), actor: who }), (r) => `Box aperti: generate ${r.generated} unità.`);
 }
 export async function holdForOpeningAction(input: { key: string; boxSkuId: string; qty: number }) {
-  return wrap((who) => svc.holdForOpening({ ...input, qty: int(input.qty), actor: who }), () => "Box accantonato: puoi aprirlo.");
+  return wrap("stock", (who) => svc.holdForOpening({ ...input, qty: int(input.qty), actor: who }), () => "Box accantonato: puoi aprirlo.");
 }
 export async function releaseAction(input: { key: string; reservationId: string; qty?: number }) {
-  return wrap((who) => svc.releaseReservation({ ...input, actor: who }), (r) => `Liberati ${r.released} pezzi.`);
+  return wrap("stock", (who) => svc.releaseReservation({ ...input, actor: who }), (r) => `Liberati ${r.released} pezzi.`);
 }
 export async function reserveAction(input: { key: string; skuId: string; qty: number; channel: string; orderRef: string; lineRef?: string }) {
-  return wrap((who) => svc.reserveStock({ ...input, qty: int(input.qty), actor: who, local: true }), () => "Prenotazione registrata.");
+  return wrap("stock", (who) => svc.reserveStock({ ...input, qty: int(input.qty), actor: who, local: true }), () => "Prenotazione registrata.");
 }
 export async function fulfillAction(input: { key: string; reservationId: string; qty?: number }) {
-  return wrap((who) => svc.fulfillReservation({ ...input, actor: who }), (r) => `Uscita registrata: ${r.fulfilled} pezzi.`);
+  return wrap("stock", (who) => svc.fulfillReservation({ ...input, actor: who }), (r) => `Uscita registrata: ${r.fulfilled} pezzi.`);
 }
 export async function sellDirectAction(input: { key: string; skuId: string; qty: number; revenueCents: number }) {
-  return wrap((who) => svc.sellDirect({ ...input, qty: int(input.qty), actor: who }), () => "Vendita diretta registrata.");
+  return wrap("stock", (who) => svc.sellDirect({ ...input, qty: int(input.qty), actor: who }), () => "Vendita diretta registrata.");
 }
 export async function transferAction(input: { key: string; skuId: string; qty: number; fromLocationId: string; toLocationId: string }) {
-  return wrap((who) => svc.transferStock({ ...input, qty: int(input.qty), actor: who }), () => "Trasferimento registrato.");
+  return wrap("stock", (who) => svc.transferStock({ ...input, qty: int(input.qty), actor: who }), () => "Trasferimento registrato.");
 }
 export async function adjustAction(input: { key: string; skuId: string; delta: number; reason: string; locationId?: string }) {
-  return wrap((who) => svc.adjustStock({ ...input, delta: int(input.delta), actor: who }), () => "Rettifica registrata.");
+  return wrap("adjust", (who) => svc.adjustStock({ ...input, delta: int(input.delta), actor: who }), () => "Rettifica registrata.");
 }
 export async function blockAction(input: { key: string; skuId: string; qty: number; block: boolean; reason: string }) {
-  return wrap((who) => svc.setBlocked({ ...input, qty: int(input.qty), actor: who }), () => "Blocco aggiornato.");
+  return wrap("stock", (who) => svc.setBlocked({ ...input, qty: int(input.qty), actor: who }), () => "Blocco aggiornato.");
 }
 export async function returnAction(input: { key: string; skuId: string; qty: number; disposition: "RESTOCK" | "QUARANTINE" | "DISCARD"; reason?: string }) {
-  return wrap((who) => svc.registerReturn({ ...input, qty: int(input.qty), actor: who }), () => "Reso registrato.");
+  return wrap("stock", (who) => svc.registerReturn({ ...input, qty: int(input.qty), actor: who }), () => "Reso registrato.");
 }
 
 export async function createSkuAction(input: svc.SkuInput & { unitsPerBox?: number; childSkuId?: string }) {
-  return wrap(
+  return wrap("stock", 
     async () => {
       const { unitsPerBox, childSkuId, ...sku } = input;
       const created = await svc.createSku(sku);
@@ -109,10 +110,10 @@ export async function createSkuAction(input: svc.SkuInput & { unitsPerBox?: numb
   );
 }
 export async function setCompositionAction(input: { boxSkuId: string; childSkuId: string; units: number }) {
-  return wrap(() => svc.setComposition(input.boxSkuId, input.childSkuId, int(input.units)).then((c) => ({ version: c.version })), (r) => `Composizione aggiornata (versione ${r.version}).`);
+  return wrap("adjust", () => svc.setComposition(input.boxSkuId, input.childSkuId, int(input.units)).then((c) => ({ version: c.version })), (r) => `Composizione aggiornata (versione ${r.version}).`);
 }
 export async function createLocationAction(input: { code: string; name: string }) {
-  return wrap(async () => {
+  return wrap("stock", async () => {
     const code = input.code.trim().toUpperCase();
     if (!/^[A-Z0-9-]{1,20}$/.test(code) || !input.name.trim()) throw new InvError("INVALID", "Codice o nome non validi.");
     const l = await prisma.invLocation.upsert({ where: { code }, create: { code, name: input.name.trim() }, update: { name: input.name.trim() } });
@@ -120,8 +121,55 @@ export async function createLocationAction(input: { code: string; name: string }
   }, () => "Ubicazione salvata.");
 }
 export async function resolveExceptionAction(id: string) {
-  return wrap(async () => {
+  return wrap("stock", async () => {
     await prisma.invException.update({ where: { id }, data: { status: "RESOLVED", resolvedAt: new Date() } });
     return {};
   }, () => "Eccezione chiusa.");
+}
+
+export async function aliasAction(input: { text: string; skuId: string }) {
+  return wrap("stock", async () => {
+    const text = input.text.trim().slice(0, 500);
+    if (!text) throw new InvError("INVALID", "Testo vuoto.");
+    await prisma.skuAlias.upsert({ where: { text }, create: { text, skuId: input.skuId }, update: { skuId: input.skuId } });
+    return {};
+  }, () => "QR associato: la prossima scansione lo riconoscerà.");
+}
+
+export async function associateLineAction(input: { channel: string; orderRef: string; lineRef: string; skuId: string }) {
+  return wrap("stock", (who) => svc.associateLine({ ...input, actor: who }), () => "Riga associata e riservata.");
+}
+
+export async function createLiveAction(input: { name: string; roomId?: string }) {
+  return wrap("stock", async () => { const l = await prisma.liveSession.create({ data: { name: input.name.trim() || "LIVE", roomId: input.roomId?.trim() || null } }); return { id: l.id }; }, () => "Sessione LIVE avviata.");
+}
+export async function endLiveAction(id: string) {
+  return wrap("stock", async (who) => {
+    // a fine LIVE gli esemplari esposti e non venduti tornano disponibili
+    const holds = await prisma.invReservation.findMany({ where: { channel: "LIVE", orderRef: id, status: "OPEN" } });
+    for (const h of holds) await svc.releaseReservation({ key: `live-end:${h.id}`, actor: who, reservationId: h.id, reason: "Fine LIVE" });
+    await prisma.liveSession.update({ where: { id }, data: { endedAt: new Date() } });
+    return {};
+  }, () => "LIVE chiusa: esemplari non venduti liberati.");
+}
+export async function holdLiveAction(input: { liveSessionId: string; skuId: string }) {
+  return wrap("stock", (who) => svc.holdForLive({ ...input, actor: who }), () => "Esemplare riservato per la LIVE.");
+}
+
+/** Anteprima: non scrive nulla. */
+export async function csvPreviewAction(text: string) {
+  return wrap("adjust", async () => parseStockCsv(text.slice(0, 2_000_000)));
+}
+/** Conferma: crea gli articoli mancanti e carica le quantità; il comando è idempotente sul contenuto del file. */
+export async function csvCommitAction(input: { key: string; text: string }) {
+  return wrap("adjust", async (who) => {
+    const { rows, errors } = parseStockCsv(input.text.slice(0, 2_000_000));
+    if (errors.length) throw new InvError("INVALID", `Il file ha ${errors.length} errori: correggili e riprova.`);
+    for (const r of rows) {
+      const exists = await prisma.invSku.findUnique({ where: { code: r.code } });
+      const skuId = exists?.id ?? (await svc.createSku({ code: r.code, name: r.name, kind: r.kind as never, game: r.game })).id;
+      if (r.qty > 0) await svc.receiveGoods({ key: `${input.key}:${r.code}`, actor: who, reference: "Import iniziale CSV", lines: [{ skuId, qty: r.qty, unitCostCents: r.unitCostCents }] });
+    }
+    return { imported: rows.length };
+  }, (r) => `Importati ${r.imported} articoli.`);
 }
