@@ -1034,6 +1034,9 @@ model InvChannelListing {
   lastVerifiedAt  DateTime?
   syncStatus      String    @default("PENDING") // PENDING | ALIGNED | ERROR | CHECK
   lastError       String?
+  /// Solo simulatore: quantità "remota" e modalità di guasto (OK | DOWN | RATE_LIMIT | PARTIAL).
+  simRemoteQty    Int?
+  simMode         String    @default("OK")
   createdAt       DateTime  @default(now())
 
   @@unique([channel, externalId])

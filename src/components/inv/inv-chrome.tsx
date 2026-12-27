@@ -13,6 +13,7 @@ const TABS = [
   ["/admin/magazzino/movimenti", "Movimenti"],
   ["/admin/magazzino/etichette", "Etichette"],
   ["/admin/magazzino/integrazioni", "Integrazioni"],
+  ...(process.env.NODE_ENV !== "production" ? ([["/admin/magazzino/simulatore", "Simulatore"]] as const) : []),
 ] as const;
 
 export function InvTabs() {

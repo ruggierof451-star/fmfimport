@@ -534,7 +534,8 @@ async function afterCommit(tx: Tx, touched: Set<string>) {
   const listings = await tx.invChannelListing.findMany({ where: { skuId: { in: ids } }, select: { id: true } });
   for (const l of listings) {
     await tx.invOutbox.create({ data: { listingId: l.id } });
-    await tx.invChannelListing.update({ where: { id: l.id }, data: { syncStatus: "PENDING" } });
+    // "Da verificare" e "Errore" non si cancellano con un semplice nuovo movimento: solo l'esito verificato li chiude.
+    await tx.invChannelListing.updateMany({ where: { id: l.id, syncStatus: "ALIGNED" }, data: { syncStatus: "PENDING" } });
   }
   const skus = await tx.invSku.findMany({ where: { id: { in: ids }, syncToSite: true, productId: { not: null } }, include: { balance: true } });
   for (const s of skus) {

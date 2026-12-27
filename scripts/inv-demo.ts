@@ -43,7 +43,10 @@ async function main() {
   await svc.openBox({ key: "demo-o1", actor: "demo", boxSkuId: box.id, qty: 1 });
   await svc.reserveStock({ actor: "tiktok-sim", skuId: pack.id, qty: 3, channel: "TIKTOK", orderRef: "DEMO-T1", lineRef: "1" });
   await svc.reserveStock({ actor: "site-sim", skuId: pack.id, qty: 2, channel: "SITE", orderRef: "DEMO-S1", lineRef: "1" });
-  for (const ch of ["SITE", "TIKTOK"]) await prisma.invChannelListing.create({ data: { channel: ch, skuId: pack.id, externalId: `demo-${ch.toLowerCase()}-bst`, simulated: true } });
+  for (const ch of ["SITE", "TIKTOK"]) {
+    const l = await prisma.invChannelListing.create({ data: { channel: ch, skuId: pack.id, externalId: `demo-${ch.toLowerCase()}-bst`, simulated: true } });
+    await prisma.invOutbox.create({ data: { listingId: l.id } }); // primo allineamento simulato
+  }
   console.log("Scenario demo caricato: 2 box, 36 buste fisiche, 5 riservate, 31 vendibili.\nQR: /admin/magazzino/etichette");
   await prisma.$disconnect();
 }
