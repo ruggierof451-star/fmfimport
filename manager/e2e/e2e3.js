@@ -22,7 +22,7 @@ const sql = (q) => execSync(`psql -h /tmp -p 5433 -U postgres fmf_e2e -Atc "${q}
   ok("asta: la riserva LIVE è diventata quella dell'ordine (1 sola riserva)", sql(`select count(*)||'/'||max(channel) from manager.\\"InvReservation\\" where status='OPEN'`) === "1/TIKTOK");
   await page.reload();
   await page.click('button:has-text("Uscita")'); await page.waitForTimeout(1500);
-  const mv = sql(`select count(*) from manager.\\"InvMovement\\" where type='FULFILL'`);
+  const mv = sql(`select count(*) from manager.\\"InvMovement\\" where type='FULFILL' and \\"orderRef\\"='AUC-9'`);
   ok("asta: uscita registrata una volta", mv === "1", mv);
   await page.reload(); 
   ok("asta: nessun secondo pulsante di uscita (no doppio scarico)", (await page.locator('button:has-text("Uscita")').count()) === 0);

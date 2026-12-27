@@ -225,3 +225,22 @@ export async function editReceiptAction(input: { receiptId: string; supplier: st
     return svc.editReceipt({ receiptId: input.receiptId, supplierName: input.supplier, reference: input.reference, note: input.note, lineCosts });
   }, () => "Carico aggiornato.");
 }
+
+export async function saleCandidatesAction(skuId: string) {
+  await requirePerm("read");
+  return (await svc.saleCandidates(skuId)).map((c) => ({ ...c, createdAt: c.createdAt.toISOString() }));
+}
+/** Un solo tocco: la vendita è registrata e la merce scala ovunque. */
+export async function quickSaleAction(input: { key: string; skuId: string; qty: number; saleLineId?: string; channel?: "TIKTOK" | "SITE"; kind?: "LIVE" | "AUCTION" | "SHOP" | "WEB"; price?: string }) {
+  return wrap("stock", (who) => {
+    const revenueCents = input.price?.trim() ? parseEurToCents(input.price) : null;
+    if (input.price?.trim() && revenueCents == null) throw new InvError("INVALID", "Prezzo non valido (es. 5,00).");
+    return svc.quickSale({ key: input.key, actor: who, skuId: input.skuId, qty: int(input.qty), saleLineId: input.saleLineId, channel: input.channel, kind: input.kind, revenueCents });
+  }, (r) => `Venduto: ordine ${r.orderRef}. Magazzino e canali aggiornati.`);
+}
+export async function updateSaleAction(input: { saleLineId: string; revenue: string; fees: string; shipping: string; affiliate: string; packaging: string; other: string }) {
+  return wrap("costs", async () => {
+    const c = (v: string, nullable = false) => { if (!v.trim()) return nullable ? null : 0; const n = parseEurToCents(v); if (n == null) throw new InvError("INVALID", "Importo non valido (es. 3,50)."); return n; };
+    return svc.updateSale(input.saleLineId, { revenueCents: c(input.revenue, true), feesCents: c(input.fees) ?? 0, shippingCostCents: c(input.shipping) ?? 0, affiliateCents: c(input.affiliate) ?? 0, packagingCents: c(input.packaging) ?? 0, otherCostsCents: c(input.other) ?? 0 });
+  }, () => "Vendita aggiornata.");
+}

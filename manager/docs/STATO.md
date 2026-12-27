@@ -81,3 +81,8 @@ Query SQL con schema esplicito, scanner riscritto, etichette adattive, QR unific
 
 ## Carichi modificabili/eliminabili (28/12)
 - Carico: modifica fornitore/documento/nota sempre; costo finché la merce non è usata. «Elimina» = annullo con storno (resta nello storico come «Annullato»), solo se la merce è intatta e non riservata. Migrazione additiva `receipt_void`.
+
+## Vendita in un tocco (28/12)
+- Operazioni ridotte a: Segna come venduto · Aggiungi merce · Apri box · Merce tornata · Correggi quantità. Tolti: vendita al banco, sposta merce, spedisci ordine (dalla scheda prodotto).
+- «Segna come venduto»: scansioni il QR → propone l'ordine/asta appena arrivato (anche «da associare») oppure nuova vendita su TikTok Live/Asta/Negozio/Sito (l'ultima scelta resta memorizzata). Scala subito magazzino e canali. Dopo la scansione di un solo prodotto si apre già in questa modalità.
+- Prezzo e costi di ogni vendita correggibili in «Vendite e resi». Quantità correggibili anche da «Modifica scheda».

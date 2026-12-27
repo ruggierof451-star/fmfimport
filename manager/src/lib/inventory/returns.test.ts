@@ -144,3 +144,32 @@ describe.skipIf(!enabled)("modifica e annullamento dei carichi", () => {
     await expect(svc.editReceipt({ receiptId: r2.receiptId, lineCosts: [{ lineId: l2.id, totalCostCents: 999 }] })).rejects.toThrow(/già stata usata/);
   });
 });
+
+describe.skipIf(!enabled)("vendita in un solo passaggio (scansione)", () => {
+  beforeAll(async () => { svc = await import("@/lib/inventory/service"); db = (await import("@/lib/prisma")).prisma; });
+  beforeEach(async () => { await db.$executeRawUnsafe(`TRUNCATE ${TABLES.map((t) => `"${t}"`).join(",")} RESTART IDENTITY CASCADE`); });
+  it("senza ordine: crea la vendita sul canale scelto e scala subito il fisico; ripetizione = una sola vendita", async () => {
+    const sku = await seed();
+    const a = await svc.quickSale({ key: "q1", actor: "t", skuId: sku.id, qty: 1, channel: "TIKTOK", kind: "LIVE", revenueCents: 500 });
+    await svc.quickSale({ key: "q1", actor: "t", skuId: sku.id, qty: 1, channel: "TIKTOK", kind: "LIVE", revenueCents: 500 });
+    expect(await bal(sku.id)).toBe("9/0/0");
+    const sl = await db.saleLine.findFirstOrThrow({ where: { orderRef: a.orderRef } });
+    expect([sl.channel, sl.orderType, sl.status, sl.revenueCents, sl.costCents]).toEqual(["TIKTOK", "LIVE", "FULFILLED", 500, 200]);
+    await svc.updateSale(sl.id, { revenueCents: 550, feesCents: 50, shippingCostCents: 200 });
+    const m = rep.saleMargin(await db.saleLine.findUniqueOrThrow({ where: { id: sl.id } }) as never);
+    expect(m.marginCents).toBe(550 - 200 - 50 - 200);
+  });
+  it("asta 'da associare': la scansione sceglie l'ordine, lo associa al prodotto e lo chiude; ordine già chiuso rifiutato", async () => {
+    const sku = await seed();
+    await db.saleLine.create({ data: { channel: "TIKTOK", orderRef: "5764300777", lineRef: "1", qty: 1, orderType: "AUCTION", title: "Asta busta", revenueCents: 500 } });
+    const c = await svc.saleCandidates(sku.id);
+    expect(c).toHaveLength(1);
+    expect(c[0].assigned).toBe(false);
+    const r = await svc.quickSale({ key: "q2", actor: "t", skuId: sku.id, qty: 1, saleLineId: c[0].id });
+    expect(r.orderRef).toBe("5764300777");
+    expect(await bal(sku.id)).toBe("9/0/0");
+    expect((await db.saleLine.findUniqueOrThrow({ where: { id: c[0].id } })).status).toBe("FULFILLED");
+    await expect(svc.quickSale({ key: "q3", actor: "t", skuId: sku.id, qty: 1, saleLineId: c[0].id })).rejects.toThrow(/già stato chiuso/);
+    expect(await svc.saleCandidates(sku.id)).toHaveLength(0);
+  });
+});

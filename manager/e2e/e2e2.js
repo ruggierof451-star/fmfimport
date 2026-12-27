@@ -62,7 +62,7 @@ const { bustaId, boxId } = JSON.parse(fs.readFileSync(process.env.S + "/ids.json
 
   // RESO: i campi non si mescolano
   await page.goto(B + "/prodotti/" + bustaId);
-  await page.click('.inv-actions button:has-text("Vendita al banco")');
+  await page.click('.inv-actions button:has-text("Segna come venduto")');
   await page.fill('input[name=prezzo]', "16,50");
   await page.click('button.inv-big:has-text("Conferma")'); await page.waitForSelector(".inv-msg.ok"); await page.waitForTimeout(500);
   await page.click('.inv-actions button:has-text("Merce tornata")');
@@ -74,8 +74,8 @@ const { bustaId, boxId } = JSON.parse(fs.readFileSync(process.env.S + "/ids.json
   const ret = sql(`select reason||'|'||coalesce(\\"revenueCents\\"::text,'')||'|'||quantity from manager.\\"InvMovement\\" where type='RETURN' and \\"skuId\\"='${bustaId}'`);
   ok("reso: motivo+nota nel motivo, nessun prezzo, qty 1", ret === "Errore di spedizione: Cliente: busta aperta per errore||1", ret);
   ok("giacenza dopo vendita + reso = 48", bal(bustaId) === "48/0/0", bal(bustaId));
-  const sale = sql(`select \\"revenueCents\\" from manager.\\"InvMovement\\" where type='SELL_DIRECT' and \\"skuId\\"='${bustaId}'`);
-  ok("vendita diretta: prezzo 1650 cent", sale === "1650", sale);
+  const sale = sql(`select \\"revenueCents\\" from manager.\\"InvMovement\\" where type='FULFILL' and \\"skuId\\"='${bustaId}'`);
+  ok("vendita rapida: prezzo 1650 cent", sale === "1650", sale);
 
   // LIVE: avvio, riserva esemplare con QR (URL completo), chiusura
   await page.goto(B + "/ordini");

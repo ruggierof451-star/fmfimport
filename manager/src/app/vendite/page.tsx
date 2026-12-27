@@ -4,7 +4,7 @@ import { currentUser } from "@/lib/auth";
 import { can } from "@/lib/permissions";
 import { formatEur } from "@/lib/inventory/money";
 import { saleMargin } from "@/lib/inventory/reports";
-import { CancelOrderButton, ReturnForm } from "@/components/inv/sale-actions";
+import { CancelOrderButton, ReturnForm, SaleEdit } from "@/components/inv/sale-actions";
 
 export const dynamic = "force-dynamic";
 
@@ -31,7 +31,7 @@ export default async function VenditePage({ searchParams }: { searchParams: Prom
       <h1>Vendite e resi</h1>
       <form className="admin-card" style={{ display: "flex", gap: 8, flexWrap: "wrap" }}>
         <input name="q" defaultValue={q} placeholder="Cerca per numero ordine o prodotto" style={{ height: 44, flex: 1, minWidth: 220, border: "1px solid #CBD3E3", borderRadius: 12, padding: "0 12px", fontSize: 16 }} />
-        <select name="channel" defaultValue={channel} style={{ height: 44 }}><option value="">Tutti i canali</option><option value="SITE">Sito</option><option value="TIKTOK">TikTok Shop</option><option value="DIRECT">Vendita diretta</option><option value="MANUAL">Manuale</option></select>
+        <select name="channel" defaultValue={channel} style={{ height: 44 }}><option value="">Tutti i canali</option><option value="SITE">Sito</option><option value="TIKTOK">TikTok Shop</option></select>
         <select name="status" defaultValue={status} style={{ height: 44 }}><option value="">Tutti gli stati</option>{Object.entries(STATUS).map(([k, [l]]) => <option key={k} value={k}>{l}</option>)}</select>
         <button className="btn btn-dark">Cerca</button>
       </form>
@@ -44,7 +44,7 @@ export default async function VenditePage({ searchParams }: { searchParams: Prom
             <div style={{ display: "flex", justifyContent: "space-between", gap: 8, flexWrap: "wrap" }}>
               <div>
                 <div style={{ fontWeight: 800, fontSize: 17 }}>Ordine {r.orderRef}{r.lineRef && r.lineRef !== "1" ? ` / ${r.lineRef}` : ""}</div>
-                <div className="muted" style={{ fontSize: 13 }}>{r.channel === "SITE" ? "Sito fmfcards.com" : r.channel === "TIKTOK" ? "TikTok Shop" : r.channel === "DIRECT" ? "Vendita diretta" : r.channel}{r.orderType === "AUCTION" ? " · asta" : ""} · {r.createdAt.toLocaleString("it-IT", { timeZone: "Europe/Rome" })}</div>
+                <div className="muted" style={{ fontSize: 13 }}>{r.channel === "SITE" ? "Sito fmfcards.com" : r.channel === "TIKTOK" ? (r.orderType === "LIVE" ? "TikTok Shop · Live" : r.orderType === "AUCTION" ? "TikTok Shop · Asta" : "TikTok Shop") : r.channel === "DIRECT" ? "Vendita diretta" : r.channel} · {r.createdAt.toLocaleString("it-IT", { timeZone: "Europe/Rome" })}</div>
               </div>
               <span className={`inv-pill ${tone}`} style={{ alignSelf: "start" }}>{label}</span>
             </div>
@@ -59,6 +59,7 @@ export default async function VenditePage({ searchParams }: { searchParams: Prom
                 <tr><td><b>Guadagno</b></td><td style={{ textAlign: "right" }}><b>{r.status === "CANCELLED" || r.status === "OPEN" ? "—" : m.incomplete ? "incompleto" : formatEur(m.marginCents)}</b></td></tr>
               </tbody></table>
             )}
+            {seeMoney && r.status !== "CANCELLED" && <SaleEdit id={r.id} revenue={r.revenueCents} fees={r.feesCents} shipping={r.shippingCostCents} affiliate={r.affiliateCents} packaging={r.packagingCents} other={r.otherCostsCents} />}
             {r.returns.length > 0 && <div style={{ fontSize: 13, margin: "8px 0" }}>{r.returns.map((x) => <div key={x.id}>↩ {x.createdAt.toLocaleDateString("it-IT")}: {x.qty} pz {DISP[x.disposition]}{x.reason ? ` · ${x.reason}` : ""}</div>)}</div>}
             {canReturn && r.status === "OPEN" && <CancelOrderButton channel={r.channel} orderRef={r.orderRef} />}
             {canReturn && f - r.returnedQty > 0 && r.skuId && <ReturnForm saleLineId={r.id} max={f - r.returnedQty} revenue={r.revenueCents} />}

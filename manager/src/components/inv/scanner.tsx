@@ -163,7 +163,7 @@ export function Scanner({ locations, role, onText }: { locations: { id: string; 
       </div>
       {info && <div className="inv-msg ok" role="status">{info}</div>}
       {err && <div className="inv-msg err">{err}</div>}
-      {results?.map((s) => <SkuActions key={s.id} initial={s} locations={locations} role={role} />)}
+      {results?.map((s) => <SkuActions key={s.id} initial={s} locations={locations} role={role} startMode={results.length === 1 && role !== "VIEWER" ? "vendi" : undefined} />)}
     </div>
   );
 }

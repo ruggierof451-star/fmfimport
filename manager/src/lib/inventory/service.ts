@@ -840,3 +840,60 @@ export async function editReceipt(p: { receiptId: string; supplierName?: string;
     return { id: r.id };
   });
 }
+
+
+export const SALE_KINDS = ["LIVE", "AUCTION", "SHOP", "WEB"] as const;
+
+/** Ordini recenti ancora da chiudere per questo prodotto: da associare (asta/live senza prodotto) o già riservati. */
+export async function saleCandidates(skuId: string) {
+  const since = new Date(Date.now() - 3 * 86400_000);
+  const rows = await prisma.saleLine.findMany({ where: { status: "OPEN", createdAt: { gte: since }, OR: [{ skuId }, { skuId: null }] }, orderBy: { createdAt: "desc" }, take: 8 });
+  return rows.map((r) => ({ id: r.id, channel: r.channel, orderRef: r.orderRef, lineRef: r.lineRef, title: r.title, qty: r.qty, revenueCents: r.revenueCents, kind: r.orderType, createdAt: r.createdAt, assigned: r.skuId === skuId }));
+}
+
+/**
+ * Registra la vendita in un solo passaggio: la merce esce subito dal magazzino e da tutti i canali.
+ * - con `saleLineId`: chiude un ordine già arrivato (asta/live/sito/TikTok), associandolo al prodotto scansionato se serve;
+ * - senza: crea la vendita ora, sul canale indicato.
+ */
+export async function quickSale(p: { key: string; actor: string; skuId: string; qty: number; saleLineId?: string; channel?: "TIKTOK" | "SITE"; kind?: (typeof SALE_KINDS)[number]; revenueCents?: number | null }) {
+  assertQty(p.qty);
+  let channel: string, orderRef: string, lineRef: string;
+  if (p.saleLineId) {
+    const line = await prisma.saleLine.findUnique({ where: { id: p.saleLineId } });
+    if (!line) throw new InvError("NOT_FOUND", "Ordine inesistente.");
+    if (line.status !== "OPEN") throw new InvError("CONFLICT", "Questo ordine è già stato chiuso.");
+    channel = line.channel; orderRef = line.orderRef; lineRef = line.lineRef;
+    if (!line.skuId) await associateLine({ actor: p.actor, channel, orderRef, lineRef, skuId: p.skuId, qty: p.qty });
+    else if (line.skuId !== p.skuId) throw new InvError("INVALID", "L'ordine riguarda un altro prodotto.");
+    if (p.revenueCents != null && line.revenueCents == null) await prisma.saleLine.update({ where: { id: line.id }, data: { revenueCents: p.revenueCents } });
+  } else {
+    if (!p.channel) throw new InvError("INVALID", "Scegli dove è stata fatta la vendita.");
+    channel = p.channel; lineRef = "1";
+    const r = await reserveStock({ key: `${p.key}-r`, actor: p.actor, skuId: p.skuId, qty: p.qty, channel, orderRef: "", lineRef, revenueCents: p.revenueCents ?? null, local: true });
+    orderRef = (r as { orderRef?: string }).orderRef ?? "";
+    if (!orderRef) { const dup = await prisma.invReservation.findUnique({ where: { id: (r as { reservationId?: string }).reservationId ?? "" } }); orderRef = dup?.orderRef ?? ""; }
+    if (p.kind) await prisma.saleLine.updateMany({ where: { channel, orderRef, lineRef }, data: { orderType: p.kind } });
+  }
+  const res = await prisma.invReservation.findUnique({ where: { channel_orderRef_lineRef: { channel, orderRef, lineRef } } });
+  if (!res) throw new InvError("NOT_FOUND", "Prenotazione non trovata.");
+  const out = await fulfillReservation({ key: `${p.key}-f`, actor: p.actor, reservationId: res.id, qty: p.qty, revenueCents: p.revenueCents ?? undefined });
+  return { orderRef, channel, costCents: out.costCents ?? null };
+}
+
+export interface SaleEdit { revenueCents?: number | null; feesCents?: number; shippingCostCents?: number; affiliateCents?: number; packagingCents?: number; otherCostsCents?: number }
+/** Corregge i dati economici di una vendita (prezzo incassato, commissioni, spedizione, pubblicità, imballo). */
+export async function updateSale(saleLineId: string, e: SaleEdit) {
+  const sale = await prisma.saleLine.findUnique({ where: { id: saleLineId } });
+  if (!sale) throw new InvError("NOT_FOUND", "Vendita inesistente.");
+  if (sale.status === "CANCELLED") throw new InvError("CONFLICT", "Vendita annullata: non modificabile.");
+  const data: Record<string, number | null> = {};
+  for (const [k, v] of Object.entries(e)) {
+    if (v === undefined) continue;
+    if (v !== null && (!Number.isInteger(v) || v < 0 || v > 100_000_000)) throw new InvError("INVALID", "Importo non valido.");
+    if (v === null && k !== "revenueCents") continue;
+    data[k] = v;
+  }
+  await prisma.saleLine.update({ where: { id: saleLineId }, data });
+  return { id: saleLineId };
+}

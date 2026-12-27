@@ -1,12 +1,14 @@
 "use client";
 
-import { useRef, useState, useTransition } from "react";
+import { useEffect, useRef, useState, useTransition } from "react";
 import { useOnline } from "@/components/inv/inv-chrome";
 import * as A from "@/lib/inventory/actions";
 import type { SkuSummary } from "@/lib/inventory/queries";
 import { parseEurToCents } from "@/lib/inventory/money";
 
-type Mode = "carica" | "scorpora" | "ordine" | "uscita" | "diretta" | "trasferisci" | "reso" | "rettifica";
+type Mode = "carica" | "scorpora" | "vendi" | "reso" | "rettifica";
+type Cand = { id: string; channel: string; orderRef: string; title: string | null; qty: number; revenueCents: number | null; kind: string; assigned: boolean };
+const KINDS = [{ id: "TIKTOK|LIVE", label: "TikTok · Live" }, { id: "TIKTOK|AUCTION", label: "TikTok · Asta" }, { id: "TIKTOK|SHOP", label: "TikTok · Negozio" }, { id: "SITE|WEB", label: "Sito FMF Cards" }];
 
 const uid = () => crypto.randomUUID();
 
@@ -14,27 +16,24 @@ const uid = () => crypto.randomUUID();
 const MODES: Record<Mode, { title: string; sub: string; help: string }> = {
   carica: { title: "Aggiungi merce", sub: "È arrivata merce", help: "Aumenta la quantità in magazzino: per esempio è arrivato un ordine dal fornitore. Puoi indicare quanto l'hai pagata." },
   scorpora: { title: "Apri box", sub: "Box → bustine", help: "Apri un box sigillato: il box esce dal magazzino e compaiono le bustine che contiene, con il costo diviso fra loro." },
-  ordine: { title: "Registra ordine", sub: "Riserva la merce", help: "Registra un ordine (sito, TikTok o banco): la merce viene riservata e non si può vendere altrove, ma resta in magazzino finché non la spedisci." },
-  uscita: { title: "Spedisci ordine", sub: "Scala dal magazzino", help: "Conferma che la merce di un ordine registrato è partita: esce dal magazzino e la vendita viene contata." },
-  diretta: { title: "Vendita al banco", sub: "Venduto subito", help: "Vendita fatta di persona, senza ordine: inserisci quanto hai incassato e la merce esce subito." },
-  trasferisci: { title: "Sposta merce", sub: "Cambia scaffale", help: "Sposta dei pezzi in un'altra ubicazione (scaffale, scatola…). La quantità totale non cambia." },
+  vendi: { title: "Segna come venduto", sub: "Un tocco: scala ovunque", help: "Registra la vendita: la merce esce subito dal magazzino e da sito e TikTok. Se c'è un ordine o un'asta appena arrivata lo collego da solo." },
   reso: { title: "Merce tornata", sub: "Reso senza ordine", help: "Per merce rientrata senza un ordine di riferimento. Per rendere un ordine preciso e stornare la vendita usa «Vendite e resi»." },
   rettifica: { title: "Correggi quantità", sub: "Collezione, perdite, errori", help: "Per togliere o aggiungere pezzi senza una vendita: tenuto per la collezione personale, regalato, danneggiato, errore di conteggio. Resta nello storico con il motivo." },
 };
 const WHY = ["Tenuto per collezione personale", "Regalato / omaggio", "Danneggiato o perso", "Errore di conteggio", "Altro"];
 
 /** Pannello azioni su una scheda: una scansione individua il prodotto, una conferma esplicita registra il movimento una sola volta (chiave di idempotenza stabile fra i tentativi). */
-export function SkuActions({ initial, locations, onChanged, role = "ADMIN" }: { initial: SkuSummary; locations: { id: string; code: string; name: string }[]; onChanged?: (s: SkuSummary) => void; role?: "ADMIN" | "OPERATOR" | "VIEWER" }) {
+export function SkuActions({ initial, locations, onChanged, role = "ADMIN", startMode }: { startMode?: Mode; initial: SkuSummary; locations: { id: string; code: string; name: string }[]; onChanged?: (s: SkuSummary) => void; role?: "ADMIN" | "OPERATOR" | "VIEWER" }) {
   const [sku, setSku] = useState(initial);
-  const [mode, setMode] = useState<Mode | null>(null);
+  const [mode, setMode] = useState<Mode | null>(startMode ?? null);
   const [qty, setQty] = useState("1");
   // un campo = uno stato: nessun valore può "scivolare" da una modalità all'altra (es. nota del reso nel prezzo)
   const EMPTY = { cost: "", orderRef: "", price: "", note: "", dir: "remove", reason: WHY[0], returnWhy: "Cliente ha cambiato idea" };
   const [f, setF] = useState(EMPTY);
   const setField = (k: keyof typeof EMPTY) => (e: React.ChangeEvent<HTMLInputElement | HTMLSelectElement>) => setF((o) => ({ ...o, [k]: e.target.value }));
-  const [channel, setChannel] = useState("TIKTOK");
-  const [resId, setResId] = useState("");
-  const [toLoc, setToLoc] = useState("");
+  const [cands, setCands] = useState<Cand[]>([]);
+  const [candId, setCandId] = useState("");
+  const [kindId, setKindId] = useState(() => (typeof window !== "undefined" && localStorage.getItem("fmf-kind")) || "TIKTOK|LIVE");
   const [disp, setDisp] = useState<"RESTOCK" | "QUARANTINE" | "DISCARD">("QUARANTINE");
   const [msg, setMsg] = useState<{ ok: boolean; text: string } | null>(null);
   const [pending, start] = useTransition();
@@ -43,6 +42,9 @@ export function SkuActions({ initial, locations, onChanged, role = "ADMIN" }: { 
   const typed = useRef(false);
   const n = parseInt(qty || "0", 10) || 0;
 
+  function loadCands() {
+    A.saleCandidatesAction(sku.id).then((c) => { setCands(c as Cand[]); if (c[0]) { setCandId(c[0].id); if (c[0].revenueCents != null) setF((o) => ({ ...o, price: (c[0].revenueCents! / 100).toFixed(2).replace(".", ",") })); } }).catch(() => {});
+  }
   function pick(m: Mode) {
     setMode(m === mode ? null : m);
     typed.current = false;
@@ -50,9 +52,9 @@ export function SkuActions({ initial, locations, onChanged, role = "ADMIN" }: { 
     setF(EMPTY);
     setMsg(null);
     key.current = uid();
-    if (m === "uscita" && sku.openReservations[0]) setResId(sku.openReservations[0].id);
-    if (m === "trasferisci" && locations.length) setToLoc(locations.find((l) => l.id !== sku.locations[0]?.id)?.id ?? "");
+    if (m === "vendi" && m !== mode) { setCands([]); setCandId(""); loadCands(); }
   }
+  useEffect(() => { if (startMode === "vendi") loadCands(); }, []); // eslint-disable-line react-hooks/exhaustive-deps
   const key1 = (d: number) => {
     const fresh = !typed.current; // il valore predefinito 1 non conta: "+12" come prima scelta imposta 12
     typed.current = true;
@@ -70,9 +72,7 @@ export function SkuActions({ initial, locations, onChanged, role = "ADMIN" }: { 
     switch (mode) {
       case "carica": b.onHand += n; break;
       case "scorpora": b.onHand -= n; break;
-      case "ordine": b.reserved += n; break;
-      case "uscita": b.onHand -= n; b.reserved -= n; break;
-      case "diretta": b.onHand -= n; break;
+      case "vendi": b.onHand -= n; break;
       case "reso": b.onHand += n; if (disp === "QUARANTINE") b.blocked += n; if (disp === "DISCARD") b.onHand -= n; break;
       case "rettifica": b.onHand += f.dir === "remove" ? -n : n; break;
     }
@@ -88,10 +88,7 @@ export function SkuActions({ initial, locations, onChanged, role = "ADMIN" }: { 
         case "scorpora": { const h = await A.holdForOpeningAction({ key: `${k}-h`, boxSkuId: sku.id, qty: n }); if (!h.ok) { r = h; break; }
           const hid = (h.data as { reservationId?: string } | undefined)?.reservationId;
           r = await A.openBoxAction({ key: k, boxSkuId: sku.id, qty: n, holdReservationId: hid }); break; }
-        case "ordine": r = await A.reserveAction({ key: k, skuId: sku.id, qty: n, channel, orderRef: f.orderRef, price: f.price }); break;
-        case "uscita": r = await A.fulfillAction({ key: k, reservationId: resId, qty: n }); break;
-        case "diretta": { const c = parseEurToCents(f.price); if (c == null) { r = { ok: false, error: "Inserisci il prezzo incassato." }; break; } r = await A.sellDirectAction({ key: k, skuId: sku.id, qty: n, revenueCents: c }); break; }
-        case "trasferisci": r = await A.transferAction({ key: k, skuId: sku.id, qty: n, fromLocationId: sku.locations[0]?.id ?? "", toLocationId: toLoc }); break;
+        case "vendi": { const [ch, kd] = kindId.split("|"); localStorage.setItem("fmf-kind", kindId); r = await A.quickSaleAction({ key: k, skuId: sku.id, qty: n, ...(candId ? { saleLineId: candId } : { channel: ch as "TIKTOK" | "SITE", kind: kd as "LIVE" }), price: f.price }); break; }
         case "reso": r = await A.returnAction({ key: k, skuId: sku.id, qty: n, disposition: disp, reason: f.note.trim() ? `${f.returnWhy}: ${f.note.trim()}` : f.returnWhy }); break;
         case "rettifica": r = await A.adjustAction({ key: k, skuId: sku.id, delta: f.dir === "remove" ? -n : n, reason: f.note.trim() ? `${f.reason}: ${f.note.trim()}` : f.reason }); break;
         default: return;
@@ -107,7 +104,7 @@ export function SkuActions({ initial, locations, onChanged, role = "ADMIN" }: { 
 
   const isBox = sku.kind === "BOX";
   const needsQty = !!mode;
-  const valid = !!mode && online && !pending && n > 0 && (mode !== "uscita" || !!resId) && (mode !== "ordine" || channel === "MANUAL" || f.orderRef.trim() !== "") && (mode !== "trasferisci" || !!toLoc);
+  const valid = !!mode && online && !pending && n > 0;
 
   return (
     <div className="admin-card">
@@ -134,8 +131,8 @@ export function SkuActions({ initial, locations, onChanged, role = "ADMIN" }: { 
       )}
 
       {role === "VIEWER" ? <p className="muted" style={{ fontSize: 13 }}>Account in sola lettura: nessuna operazione disponibile.</p> : <div className="inv-actions">
-        {(["carica", ...(isBox ? ["scorpora"] : []), "ordine", "uscita", "diretta", "trasferisci", "reso", ...(role === "ADMIN" ? ["rettifica"] : [])] as Mode[]).map((m) => (
-          <button key={m} className={mode === m ? "on" : ""} onClick={() => pick(m)} disabled={m === "uscita" && !sku.openReservations.length} title={MODES[m].help}>
+        {(["vendi", "carica", ...(isBox ? ["scorpora"] : []), "reso", ...(role === "ADMIN" ? ["rettifica"] : [])] as Mode[]).map((m) => (
+          <button key={m} className={mode === m ? "on" : ""} onClick={() => pick(m)} title={MODES[m].help}>
             <span style={{ display: "block", fontSize: 15 }}>{MODES[m].title}</span>
             <span style={{ display: "block", fontSize: 11.5, fontWeight: 500, opacity: .75 }}>{MODES[m].sub}</span>
           </button>
@@ -158,14 +155,23 @@ export function SkuActions({ initial, locations, onChanged, role = "ADMIN" }: { 
             </>
           )}
           {mode === "carica" && <label className="inv-field">Costo unitario € (facoltativo: vuoto = “da completare”)<input name="costo" autoComplete="off" inputMode="decimal" value={f.cost} onChange={setField("cost")} placeholder="es. 380,00" /></label>}
-          {mode === "ordine" && (<>
-            <label className="inv-field">Canale<select value={channel} onChange={(e) => setChannel(e.target.value)}><option value="TIKTOK">TikTok Shop</option><option value="SITE">Sito</option><option value="MANUAL">Manuale</option></select></label>
-            <label className="inv-field">Numero ordine {channel === "MANUAL" ? "(facoltativo: se vuoto ne assegno uno)" : "del sito o di TikTok"}<input name="ordine" autoComplete="off" value={f.orderRef} onChange={setField("orderRef")} placeholder="es. 5764300123" /></label>
-            <label className="inv-field">Prezzo incassato € (facoltativo)<input name="prezzo" autoComplete="off" inputMode="decimal" value={f.price} onChange={setField("price")} placeholder="es. 7,00" /></label>
+          {mode === "vendi" && (<>
+            {cands.length > 0 && (
+              <div className="inv-field">Ordine appena arrivato da chiudere
+                {cands.map((c) => (
+                  <label key={c.id} style={{ display: "flex", gap: 8, alignItems: "center", padding: "6px 0", fontWeight: 500 }}>
+                    <input type="radio" name="ordine-da-chiudere" checked={candId === c.id} onChange={() => { setCandId(c.id); if (c.revenueCents != null) setF((o) => ({ ...o, price: (c.revenueCents! / 100).toFixed(2).replace(".", ",") })); }} />
+                    <span>{c.channel === "TIKTOK" ? "TikTok" : "Sito"} · ordine {c.orderRef}{c.title ? ` · ${c.title}` : ""}{c.revenueCents != null ? ` · ${(c.revenueCents / 100).toFixed(2).replace(".", ",")} €` : ""}{!c.assigned ? " · da associare" : ""}</span>
+                  </label>
+                ))}
+                <label style={{ display: "flex", gap: 8, alignItems: "center", padding: "6px 0", fontWeight: 500 }}><input type="radio" name="ordine-da-chiudere" checked={candId === ""} onChange={() => setCandId("")} /><span>Nessuno di questi: nuova vendita</span></label>
+              </div>
+            )}
+            {candId === "" && <div className="inv-field">Dove hai venduto
+              <div style={{ display: "flex", gap: 6, flexWrap: "wrap", marginTop: 4 }}>{KINDS.map((k) => <button key={k.id} type="button" className={`btn btn-sm ${kindId === k.id ? "btn-dark" : "btn-line"}`} onClick={() => setKindId(k.id)}>{k.label}</button>)}</div>
+            </div>}
+            <label className="inv-field">Prezzo incassato € (come da asta/ordine; lo puoi correggere dopo)<input name="prezzo" autoComplete="off" inputMode="decimal" value={f.price} onChange={setField("price")} placeholder="es. 5,00" /></label>
           </>)}
-          {mode === "uscita" && <label className="inv-field">Prenotazione<select value={resId} onChange={(e) => setResId(e.target.value)}>{sku.openReservations.map((r) => <option key={r.id} value={r.id}>{r.channel} {r.orderRef} · da evadere {r.open}</option>)}</select></label>}
-          {mode === "diretta" && <label className="inv-field">Prezzo incassato totale € (IVA inclusa)<input name="prezzo" autoComplete="off" inputMode="decimal" value={f.price} onChange={setField("price")} /></label>}
-          {mode === "trasferisci" && <label className="inv-field">Verso<select value={toLoc} onChange={(e) => setToLoc(e.target.value)}><option value="">—</option>{locations.filter((l) => l.id !== sku.locations[0]?.id).map((l) => <option key={l.id} value={l.id}>{l.name}</option>)}</select></label>}
           {mode === "reso" && (<>
             <label className="inv-field">Esito controllo<select value={disp} onChange={(e) => setDisp(e.target.value as typeof disp)}><option value="QUARANTINE">In quarantena (da controllare)</option><option value="RESTOCK">Rientra vendibile</option><option value="DISCARD">Non rientra (danneggiato)</option></select></label>
             <label className="inv-field">Motivo del reso<select name="motivo" value={f.returnWhy} onChange={setField("returnWhy")}><option>Cliente ha cambiato idea</option><option>Prodotto difettoso o danneggiato</option><option>Errore di spedizione</option><option>Rifiutato alla consegna</option><option>Altro</option></select></label>
@@ -177,7 +183,7 @@ export function SkuActions({ initial, locations, onChanged, role = "ADMIN" }: { 
             <label className="inv-field">Nota (facoltativa)<input name="nota" autoComplete="off" value={f.note} onChange={setField("note")} /></label>
           </>)}
 
-          {mode !== "trasferisci" && (
+          {(
             <p style={{ fontSize: 14, margin: "10px 0" }}>
               Prima: fisico <b>{sku.onHand}</b> · vendibile <b>{sku.available}</b> → Dopo: fisico <b>{after.onHand}</b> · vendibile <b>{after.available}</b>
             </p>
