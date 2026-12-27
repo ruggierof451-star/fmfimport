@@ -27,7 +27,7 @@ export function CommandButton({ label, run, confirmText, className = "btn btn-li
 }
 
 export function NewSkuForm({ boxChildren }: { boxChildren: { id: string; name: string }[] }) {
-  const [f, setF] = useState({ code: "", name: "", kind: "PACK" as "BOX" | "PACK" | "SINGLE" | "OTHER", game: "POKEMON", setName: "", language: "IT", format: "", lowStockAt: "0", unitsPerBox: "36", childSkuId: "", gradingCompany: "", certNumber: "", grade: "" });
+  const [f, setF] = useState({ name: "", kind: "PACK" as "BOX" | "PACK" | "SINGLE" | "OTHER", game: "POKEMON", setName: "", language: "IT", format: "", lowStockAt: "0", unitsPerBox: "36", childSkuId: "", gradingCompany: "", certNumber: "", grade: "" });
   const [m, setM] = useState<Msg>(null);
   const [pending, start] = useTransition();
   const router = useRouter();
@@ -36,13 +36,13 @@ export function NewSkuForm({ boxChildren }: { boxChildren: { id: string; name: s
     <form className="admin-card" style={{ maxWidth: 560 }} onSubmit={(e) => {
       e.preventDefault();
       start(async () => {
-        const r = await A.createSkuAction({ code: f.code, name: f.name, kind: f.kind, game: f.game, setName: f.setName || undefined, language: f.language || undefined, format: f.format || undefined, lowStockAt: parseInt(f.lowStockAt) || 0,
+        const r = await A.createSkuAction({ name: f.name, kind: f.kind, game: f.game, setName: f.setName || undefined, language: f.language || undefined, format: f.format || undefined, lowStockAt: parseInt(f.lowStockAt) || 0,
           unitsPerBox: f.kind === "BOX" ? parseInt(f.unitsPerBox) : undefined, childSkuId: f.kind === "BOX" ? f.childSkuId : undefined,
           gradingCompany: f.kind === "SINGLE" ? f.gradingCompany || undefined : undefined, certNumber: f.kind === "SINGLE" ? f.certNumber || undefined : undefined, grade: f.grade || undefined });
         if (r.ok) router.push(`/prodotti/${(r.data as { id: string }).id}`); else setM({ ok: false, text: r.error });
       });
     }}>
-      <label className="inv-field">Codice interno (stabile)<input required value={f.code} onChange={set("code")} placeholder="PKM-AL-IT-BST" /></label>
+      <p className="muted" style={{ margin: "0 0 6px", fontSize: 13 }}>Il codice interno (es. BST-0001) e il QR si generano da soli.</p>
       <label className="inv-field">Nome<input required value={f.name} onChange={set("name")} placeholder="Astri Lucenti · Bustina IT" /></label>
       <label className="inv-field">Tipo<select value={f.kind} onChange={set("kind")}><option value="BOX">Box sigillato</option><option value="PACK">Bustina / unità</option><option value="SINGLE">Carta singola</option><option value="OTHER">Altro</option></select></label>
       <label className="inv-field">Gioco<input value={f.game} onChange={set("game")} /></label>

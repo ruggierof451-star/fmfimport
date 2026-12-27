@@ -11,18 +11,12 @@ const TABS = [
   ["/carichi", "Carichi"],
   ["/ordini", "Ordini e LIVE"],
   ["/report", "Report"],
-  ["/movimenti", "Movimenti"],
-  ["/etichette", "Etichette"],
-  ["/abbina", "Abbina al PC"],
-  ["/integrazioni", "Integrazioni"],
-  ["/importa", "Importa CSV"],
-  ["/utenti", "Utenti"],
-  ...(process.env.NODE_ENV !== "production" ? ([["/simulatore", "Simulatore"]] as const) : []),
+  ["/altro", "Altro"],
 ] as const;
 
 export function InvTabs({ role = "ADMIN" }: { role?: "ADMIN" | "OPERATOR" | "VIEWER" }) {
   const p = usePathname();
-  const adminOnly = ["/integrazioni", "/utenti", "/simulatore", "/importa", "/report"];
+  const adminOnly = ["/report"];
   const tabs = TABS.filter(([h]) => role === "ADMIN" || !adminOnly.includes(h));
   const on = (h: string) => (h === "/" ? p === h : p.startsWith(h));
   return (
@@ -33,10 +27,11 @@ export function InvTabs({ role = "ADMIN" }: { role?: "ADMIN" | "OPERATOR" | "VIE
         ))}
       </nav>
       <nav className="inv-bottom" aria-label="Navigazione rapida">
-        <Link href="/">Oggi</Link>
+        <Link href="/" className={on("/") ? "on" : ""}>Oggi</Link>
+        <Link href="/prodotti" className={on("/prodotti") ? "on" : ""}>Prodotti</Link>
         <Link href="/scansiona" className="scan">Scansiona</Link>
-        <Link href="/prodotti">Prodotti</Link>
-        <Link href="/ordini">Ordini</Link>
+        <Link href="/ordini" className={on("/ordini") ? "on" : ""}>Ordini</Link>
+        <Link href="/altro" className={on("/altro") ? "on" : ""}>Altro</Link>
       </nav>
     </>
   );

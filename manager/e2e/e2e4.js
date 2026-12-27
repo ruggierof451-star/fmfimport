@@ -9,7 +9,7 @@ const sql = (q) => execSync(`psql -h /tmp -p 5433 -U postgres fmf_e2e -Atc "${q}
   const pc = await mk({ viewport: { width: 1280, height: 800 } }, "admin@e2e.test", "E2e-Password-1!");
   // crawl di tutte le pagine
   const skuId = sql(`select id from manager.\\"InvSku\\" limit 1`);
-  for (const path of ["/", "/scansiona", "/prodotti", "/prodotti/nuovo", "/prodotti/" + skuId, "/carichi", "/ordini", "/report", "/movimenti", "/etichette", "/abbina", "/integrazioni", "/utenti", "/importa", "/simulatore"]) {
+  for (const path of ["/", "/scansiona", "/prodotti", "/prodotti/nuovo", "/prodotti/" + skuId, "/carichi", "/ordini", "/report", "/altro", "/movimenti", "/etichette", "/abbina", "/integrazioni", "/utenti", "/importa", "/simulatore"]) {
     const r = await pc.p.goto(B + path); const t = await pc.p.textContent("body");
     ok(`pagina ${path}`, r.status() === 200 && !/Application error|Internal Server Error|Errore interno|Unhandled/.test(t), String(r.status()));
   }
@@ -34,7 +34,7 @@ const sql = (q) => execSync(`psql -h /tmp -p 5433 -U postgres fmf_e2e -Atc "${q}
   await ph2.p.goto(url.replace("http://localhost:3200", B)); await ph2.p.click('button:has-text("Conferma abbinamento")'); await ph2.p.waitForTimeout(1500);
   ok("abbinamento: codice monouso, secondo uso rifiutato", /già usato|scaduto/.test(await ph2.p.textContent("body")));
   // il telefono invia una ricerca per codice (scanner in modalità lettore)
-  await ph.p.fill('input[placeholder^="Cerca"]', "E2E-BST"); await ph.p.click('button:has-text("Cerca")'); await ph.p.waitForTimeout(2000);
+  await ph.p.fill('input[placeholder^="Cerca"]', "E2E Busta"); await ph.p.click('button:has-text("Cerca")'); await ph.p.waitForTimeout(2000);
   ok("abbinamento: telefono invia al PC", /Inviato al PC/.test(await ph.p.textContent("body")), "");
   await pc.p.waitForTimeout(3500);
   ok("abbinamento: il PC mostra la scheda ricevuta", await pc.p.locator("text=E2E Busta Astri Lucenti").first().isVisible());

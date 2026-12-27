@@ -102,7 +102,7 @@ export async function returnAction(input: { key: string; skuId: string; qty: num
   return wrap("stock", (who) => svc.registerReturn({ ...input, qty: int(input.qty), actor: who }), () => "Reso registrato.");
 }
 
-export async function createSkuAction(input: svc.SkuInput & { unitsPerBox?: number; childSkuId?: string }) {
+export async function createSkuAction(input: Omit<svc.SkuInput, "code"> & { code?: string; unitsPerBox?: number; childSkuId?: string }) {
   return wrap("stock", 
     async () => {
       const { unitsPerBox, childSkuId, ...sku } = input;

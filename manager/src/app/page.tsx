@@ -28,6 +28,12 @@ export default async function OggiPage() {
   const sales = sum(["FULFILL", "SELL_DIRECT"], "quantity");
   return (
     <div style={{ display: "grid", gap: 16 }}>
+      <div className="inv-quick">
+        <Link href="/scansiona">Scansiona<span>Carica, vendi, controlla</span></Link>
+        <Link href="/carichi" className="alt">Nuovo carico<span>Arrivo dal fornitore</span></Link>
+        <Link href="/prodotti/nuovo" className="alt">Nuovo prodotto<span>Codice e QR automatici</span></Link>
+        <Link href="/ordini" className="alt">Ordini e LIVE<span>Prepara e associa</span></Link>
+      </div>
       <div className="inv-kpis">
         {seeCosts && <div className="inv-kpi"><span>Valore scorte al costo</span><b>{formatEur(total)}</b>{missingCost > 0 && <span> · {missingCost} lotti “da completare”</span>}</div>}
         <div className="inv-kpi"><span>Acquisti 24h (pezzi)</span><b>{sum(["RECEIVE"], "quantity")}</b></div>

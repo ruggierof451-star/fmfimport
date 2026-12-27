@@ -435,3 +435,9 @@ model SkuAlias {
   skuId     String
   createdAt DateTime @default(now())
 }
+
+/// Contatori per i codici interni automatici (BOX-0001, BST-0001, CAR-0001, ALT-0001): avanzano di 1, mai riusati.
+model InvCounter {
+  key   String @id
+  value Int    @default(0)
+}

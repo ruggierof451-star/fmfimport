@@ -228,7 +228,21 @@ export interface SkuInput {
   cardNumber?: string;
 }
 
-export async function createSku(input: SkuInput) {
+const CODE_PREFIX: Record<string, string> = { BOX: "BOX", PACK: "BST", SINGLE: "CAR", OTHER: "ALT" };
+
+/** Codice interno progressivo per tipo (BOX-0001, BST-0001, CAR-0001…). Il contatore è atomico: due creazioni simultanee non ottengono lo stesso numero; salta i codici già occupati (es. importati a mano). */
+export async function nextSkuCode(kind: string): Promise<string> {
+  const prefix = CODE_PREFIX[kind] ?? "ALT";
+  for (let i = 0; i < 50; i++) {
+    const c = await prisma.invCounter.upsert({ where: { key: prefix }, create: { key: prefix, value: 1 }, update: { value: { increment: 1 } } });
+    const code = `${prefix}-${String(c.value).padStart(4, "0")}`;
+    if (!(await prisma.invSku.findUnique({ where: { code }, select: { id: true } }))) return code;
+  }
+  throw new InvError("CONFLICT", "Impossibile generare un codice libero.");
+}
+
+export async function createSku(raw: Omit<SkuInput, "code"> & { code?: string }) {
+  const input = { ...raw, code: raw.code?.trim() ? raw.code : await nextSkuCode(raw.kind) } as SkuInput;
   const code = input.code.trim().toUpperCase();
   if (!/^[A-Z0-9][A-Z0-9-]{1,40}$/.test(code)) throw new InvError("INVALID", "Codice interno non valido (lettere, numeri e trattini).");
   const existing = await prisma.invSku.findUnique({ where: { code } });

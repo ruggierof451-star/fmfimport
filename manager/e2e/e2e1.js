@@ -20,7 +20,7 @@ const ok = (n, c, extra = "") => { results.push([c ? "OK " : "KO ", n, extra]); 
   // 1. crea prodotti
   const mk = async (code, name, kind, extra = {}) => {
     await page.goto(B + "/prodotti/nuovo");
-    await page.fill('label:has-text("Codice interno") input', code);
+    
     await page.fill('label:has-text("Nome") input >> nth=0', name);
     await page.selectOption('label:has-text("Tipo") select', kind);
     if (extra.child) { const v = await page.locator('label:has-text("Scheda delle unità") select option', { hasText: extra.child }).first().getAttribute('value'); await page.selectOption('label:has-text("Scheda delle unità") select', v); }

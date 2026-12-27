@@ -5,7 +5,7 @@ const enabled = !!url && /_test(\?|$)/.test(url);
 if (enabled) process.env.DATABASE_URL = url;
 let svc: typeof import("@/lib/inventory/service"), ch: typeof import("@/lib/inventory/channels"), rep: typeof import("@/lib/inventory/reports"), money: typeof import("@/lib/inventory/money"), db: (typeof import("@/lib/prisma"))["prisma"];
 
-const TABLES = ["SaleLine", "LiveSession", "SkuAlias", "InvOutbox", "InvChannelEvent", "InvChannelListing", "InvException", "InvReservation", "InvMovement", "InvCommand", "InvLot", "InvReceiptLine", "InvReceipt", "InvSupplier", "InvStock", "InvBalance", "InvComposition", "InvSku", "InvLocation"];
+const TABLES = ["InvCounter", "SaleLine", "LiveSession", "SkuAlias", "InvOutbox", "InvChannelEvent", "InvChannelListing", "InvException", "InvReservation", "InvMovement", "InvCommand", "InvLot", "InvReceiptLine", "InvReceipt", "InvSupplier", "InvStock", "InvBalance", "InvComposition", "InvSku", "InvLocation"];
 
 describe.skipIf(!enabled)("report, margini, aste da associare", () => {
   beforeAll(async () => { svc = await import("@/lib/inventory/service"); ch = await import("@/lib/inventory/channels"); rep = await import("@/lib/inventory/reports"); money = await import("@/lib/inventory/money"); db = (await import("@/lib/prisma")).prisma; });
@@ -80,5 +80,24 @@ describe.skipIf(!enabled)("report, margini, aste da associare", () => {
     await svc.fulfillReservation({ key: "f", actor: "t", reservationId: (await db.invReservation.findFirstOrThrow({ where: { orderRef: "A" } })).id });
     await svc.receiveGoods({ key: "r2", actor: "t", lines: [{ skuId: p.id, qty: 5, unitCostCents: 1900 }] }); // costo molto più alto dopo
     expect((await db.saleLine.findFirstOrThrow({ where: { orderRef: "A" } })).costCents).toBe(1000);
+  });
+});
+
+describe.skipIf(!enabled)("codici interni automatici", () => {
+  beforeAll(async () => { svc = await import("@/lib/inventory/service"); db = (await import("@/lib/prisma")).prisma; });
+  beforeEach(async () => { await db.$executeRawUnsafe(`TRUNCATE ${TABLES.map((t) => `"${t}"`).join(",")} RESTART IDENTITY CASCADE`); });
+  it("progressivi per tipo, senza buchi né duplicati nemmeno in parallelo", async () => {
+    const a = await svc.createSku({ name: "Box A", kind: "BOX", game: "X" });
+    const b = await svc.createSku({ name: "Bust A", kind: "PACK", game: "X" });
+    const c = await svc.createSku({ name: "Bust B", kind: "PACK", game: "X" });
+    expect([a.code, b.code, c.code]).toEqual(["BOX-0001", "BST-0001", "BST-0002"]);
+    const many = await Promise.all(Array.from({ length: 12 }, (_, i) => svc.createSku({ name: `Carta ${i}`, kind: "SINGLE", game: "X" })));
+    const codes = many.map((m) => m.code).sort();
+    expect(new Set(codes).size).toBe(12);
+    expect(codes[0]).toBe("CAR-0001"); expect(codes[11]).toBe("CAR-0012");
+  });
+  it("salta un codice già occupato (es. importato a mano)", async () => {
+    await svc.createSku({ code: "BST-0001", name: "Manuale", kind: "PACK", game: "X" });
+    expect((await svc.createSku({ name: "Auto", kind: "PACK", game: "X" })).code).toBe("BST-0002");
   });
 });
