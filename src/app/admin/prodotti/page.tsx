@@ -33,17 +33,24 @@ const LANGUAGE_FILTERS: { key: Language; label: string }[] = [
   { key: "EN", label: "Inglese" },
 ];
 
+// Stesso criterio del filtro "Disponibilità" del catalogo pubblico (Product.onOrder).
+const AVAILABILITY_FILTERS: { key: string; label: string; onOrder: boolean }[] = [
+  { key: "magazzino", label: "Disponibili in magazzino", onOrder: false },
+  { key: "importazione", label: "Prodotti di importazione", onOrder: true },
+];
+
 const PAGE_SIZE = 50;
 
 export default async function AdminProductsPage({
   searchParams,
 }: {
-  searchParams: Promise<{ q?: string; view?: string; game?: string; lang?: string; page?: string }>;
+  searchParams: Promise<{ q?: string; view?: string; game?: string; lang?: string; avail?: string; page?: string }>;
 }) {
   const sp = await searchParams;
   const view: View = (TABS.some((t) => t.key === sp.view) ? sp.view : "disponibili") as View;
   const gameFilter: GameFilter | undefined = GAME_FILTERS.some((g) => g.key === sp.game) ? (sp.game as GameFilter) : undefined;
   const langFilter: Language | undefined = LANGUAGE_FILTERS.some((l) => l.key === sp.lang) ? (sp.lang as Language) : undefined;
+  const availFilter = AVAILABILITY_FILTERS.find((a) => a.key === sp.avail);
   const page = Math.max(1, Number(sp.page) || 1);
 
   const where: Prisma.ProductWhereInput = {};
@@ -52,6 +59,7 @@ export default async function AdminProductsPage({
   else if (gameFilter === "ONE_PIECE") where.game = Game.ONE_PIECE;
   else if (gameFilter === "ALTRI") where.game = { in: [Game.YUGIOH, Game.DRAGON_BALL] };
   if (langFilter) where.language = langFilter;
+  if (availFilter) where.onOrder = availFilter.onOrder;
 
   if (view === "eliminati") {
     where.deletedAt = { not: null };
@@ -89,11 +97,12 @@ export default async function AdminProductsPage({
   // Costruisce l'URL della lista mantenendo i filtri attuali, cambiandone solo alcuni.
   const buildHref = (overrides: Record<string, string | undefined>) => {
     const params = new URLSearchParams();
-    const merged = { view, q: sp.q, game: gameFilter, lang: langFilter, page: String(page), ...overrides };
+    const merged = { view, q: sp.q, game: gameFilter, lang: langFilter, avail: availFilter?.key, page: String(page), ...overrides };
     if (merged.view && merged.view !== "disponibili") params.set("view", merged.view);
     if (merged.q) params.set("q", merged.q);
     if (merged.game) params.set("game", merged.game);
     if (merged.lang) params.set("lang", merged.lang);
+    if (merged.avail) params.set("avail", merged.avail);
     if (merged.page && merged.page !== "1") params.set("page", merged.page);
     const qs = params.toString();
     return `/admin/prodotti${qs ? `?${qs}` : ""}`;
@@ -131,6 +140,14 @@ export default async function AdminProductsPage({
           {LANGUAGE_FILTERS.map((l) => (
             <option key={l.key} value={l.key}>
               {l.label}
+            </option>
+          ))}
+        </select>
+        <select className="in" name="avail" defaultValue={availFilter?.key ?? ""} style={{ flex: "1 1 210px", width: "auto" }}>
+          <option value="">Magazzino e importazione</option>
+          {AVAILABILITY_FILTERS.map((a) => (
+            <option key={a.key} value={a.key}>
+              {a.label}
             </option>
           ))}
         </select>
